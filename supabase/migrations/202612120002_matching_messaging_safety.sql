@@ -45,13 +45,32 @@ create policy "members add pending photo metadata" on public.profile_photos
   for insert to authenticated with check (auth.uid() = user_id and moderation_status = 'pending');
 create policy "members delete own photo metadata" on public.profile_photos
   for delete to authenticated using (auth.uid() = user_id);
+create or replace function public.is_blocked_pair(user_a uuid, user_b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (select 1 from public.blocks b where
+    (b.blocker_id = user_a and b.blocked_id = user_b) or
+    (b.blocker_id = user_b and b.blocked_id = user_a));
+$function$;
+revoke all on function public.is_blocked_pair(uuid, uuid) from public;
+grant execute on function public.is_blocked_pair(uuid, uuid) to authenticated;
+
+drop policy if exists "match participants can read" on public.matches;
+create policy "match participants can read" on public.matches
+  for select to authenticated using (
+    auth.uid() in (user_one, user_two)
+    and not public.is_blocked_pair(user_one, user_two)
+  );
+
 create policy "matched users read conversations" on public.conversations
   for select to authenticated using (
     exists (select 1 from public.matches m
       where m.id = match_id and auth.uid() in (m.user_one, m.user_two)
-        and not exists (select 1 from public.blocks b where
-          (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
-          (b.blocker_id = m.user_two and b.blocked_id = m.user_one)))
+        and not public.is_blocked_pair(m.user_one, m.user_two))
   );
 create policy "conversation members read messages" on public.messages
   for select to authenticated using (
@@ -59,9 +78,7 @@ create policy "conversation members read messages" on public.messages
       select 1 from public.conversations c
       join public.matches m on m.id = c.match_id
       where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
-        and not exists (select 1 from public.blocks b where
-          (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
-          (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
+        and not public.is_blocked_pair(m.user_one, m.user_two)
     )
   );
 create policy "conversation members send messages" on public.messages
@@ -70,9 +87,7 @@ create policy "conversation members send messages" on public.messages
       select 1 from public.conversations c
       join public.matches m on m.id = c.match_id
       where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
-        and not exists (select 1 from public.blocks b where
-          (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
-          (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
+        and not public.is_blocked_pair(m.user_one, m.user_two)
     )
   );
 
