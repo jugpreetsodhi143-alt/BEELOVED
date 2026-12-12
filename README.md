@@ -20,7 +20,7 @@ Still required before the test-and-launch phase:
 - Implement server-side admin moderation endpoints and audit logging.
 - Configure and validate Supabase Auth, database migrations, private Storage and administrator provisioning.
 - Configure Google OAuth and GitHub Actions secrets; run the encrypted backup workflow and complete a restore drill.
-- Add comprehensive automated tests, security review, privacy/legal documents, age/identity verification and Google Play release assets.
+- Add comprehensive automated tests, security review, privacy/legal documents, age/identity verification and Google Play release assets. See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for the current checklist.
 - Verify CI builds and fix every reported issue.
 
 ## Separate infrastructure rule
