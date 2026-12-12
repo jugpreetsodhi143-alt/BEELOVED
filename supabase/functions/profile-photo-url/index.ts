@@ -41,12 +41,14 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Profile unavailable" }, { status: 404, headers: corsHeaders });
   }
 
-  const [{ data: blockForward, error: blockForwardError }, { data: blockReverse, error: blockReverseError }, { data: alreadyLiked, error: likeError }] = await Promise.all([
+  const [{ data: blockForward, error: blockForwardError }, { data: blockReverse, error: blockReverseError },
+    { data: alreadyLiked, error: likeError }, { data: ownApprovedPhoto, error: ownPhotoError }] = await Promise.all([
     admin.from("blocks").select("blocker_id").eq("blocker_id", user.id).eq("blocked_id", target.id).maybeSingle(),
     admin.from("blocks").select("blocker_id").eq("blocker_id", target.id).eq("blocked_id", user.id).maybeSingle(),
     admin.from("likes").select("id").eq("actor_id", user.id).eq("target_id", target.id).maybeSingle(),
+    admin.from("profile_photos").select("id").eq("user_id", user.id).eq("moderation_status", "approved").limit(1).maybeSingle(),
   ]);
-  if (blockForwardError || blockReverseError || likeError) return Response.json({ error: "Profile access check failed" }, { status: 503, headers: corsHeaders });
+  if (blockForwardError || blockReverseError || likeError || ownPhotoError) return Response.json({ error: "Profile access check failed" }, { status: 503, headers: corsHeaders });
   const blocked = Boolean(blockForward || blockReverse);
   const lat1 = viewer.latitude * Math.PI / 180;
   const lat2 = target.latitude * Math.PI / 180;
@@ -54,7 +56,7 @@ Deno.serve(async (request: Request) => {
   const dLon = (target.longitude - viewer.longitude) * Math.PI / 180;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
   const distanceKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  if (blocked || alreadyLiked || distanceKm > 100) {
+  if (blocked || alreadyLiked || !ownApprovedPhoto || distanceKm > 100) {
     return Response.json({ error: "Profile unavailable" }, { status: 404, headers: corsHeaders });
   }
 
