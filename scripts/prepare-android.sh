@@ -17,4 +17,20 @@ for permission in permissions:
     if permission not in content:
         content = content.replace("    <application", permission + "\n    <application", 1)
 manifest.write_text(content)
+
+# Route Supabase email-confirmation links back into the Android app.
+content = manifest.read_text()
+activity_marker = '        <activity'
+intent_filter = '''
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.beeloved.beeloved" android:host="login-callback" />
+            </intent-filter>'''
+if 'android:host="login-callback"' not in content:
+    if activity_marker not in content:
+        raise SystemExit("Could not find Android MainActivity in generated manifest")
+    content = content.replace(activity_marker, activity_marker + intent_filter, 1)
+manifest.write_text(content)
 PY
