@@ -114,7 +114,11 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final auth = Supabase.instance.client.auth;
       if (creating) {
-        final result = await auth.signUp(email: email.text.trim(), password: password.text);
+        final result = await auth.signUp(
+          email: email.text.trim(),
+          password: password.text,
+          emailRedirectTo: 'com.beeloved.beeloved://login-callback/',
+        );
         if (result.session == null && mounted) {
           setState(() => notice = 'Check your email to confirm your account, then sign in.');
         }
