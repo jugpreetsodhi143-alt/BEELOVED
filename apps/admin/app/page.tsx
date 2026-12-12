@@ -5,7 +5,8 @@ import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
 type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
-type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };\ntype Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null };
+type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };
+type Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null };
 
 export default function Home() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -17,7 +18,9 @@ export default function Home() {
   const [sessionReady, setSessionReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [reports, setReports] = useState<Report[]>([]);\n  const [members, setMembers] = useState<Member[]>([]);\n  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [photos, setPhotos] = useState<Photo[]>([]);
 
   async function verifyAdmin() {
     if (!client) return;
@@ -81,7 +84,29 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function updateMember(userId: string, action: string) {\n    const reason = window.prompt("Enter the reason for this account action (required):");\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage("");\n    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? "Could not update member.");\n    else await loadMembers();\n    setBusy(false);\n  }\n\n  async function moderatePhoto(id: string, status: string) {\n    const reason = window.prompt('Enter a moderation reason (required):');\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage('');\n    const response = await fetch('/api/admin/photos', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? 'Could not moderate photo.');\n    else await loadPhotos();\n    setBusy(false);\n  }\n\n  async function signOut() {
+  async function updateMember(userId: string, action: string) {
+    const reason = window.prompt("Enter the reason for this account action (required):");
+    if (!reason?.trim()) return;
+    setBusy(true); setMessage("");
+    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });
+    const payload = await response.json();
+    if (!response.ok) setMessage(payload.error ?? "Could not update member.");
+    else await loadMembers();
+    setBusy(false);
+  }
+
+  async function moderatePhoto(id: string, status: string) {
+    const reason = window.prompt('Enter a moderation reason (required):');
+    if (!reason?.trim()) return;
+    setBusy(true); setMessage('');
+    const response = await fetch('/api/admin/photos', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, reason }) });
+    const payload = await response.json();
+    if (!response.ok) setMessage(payload.error ?? 'Could not moderate photo.');
+    else await loadPhotos();
+    setBusy(false);
+  }
+
+  async function signOut() {
     await client?.auth.signOut();
     setRole(null); setReports([]); setMembers([]); setPhotos([]); setMessage("Signed out.");
   }
