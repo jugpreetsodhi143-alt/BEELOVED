@@ -110,6 +110,9 @@ begin
   if not exists (select 1 from profiles where id = target_user_id and onboarding_complete and not is_suspended) then
     raise exception 'Profile unavailable';
   end if;
+  if not exists (select 1 from profile_photos where user_id = target_user_id and moderation_status = 'approved') then
+    raise exception 'Profile unavailable';
+  end if;
   if exists (select 1 from blocks b where
       (b.blocker_id = actor and b.blocked_id = target_user_id) or
       (b.blocker_id = target_user_id and b.blocked_id = actor)) then
@@ -183,6 +186,7 @@ as $function$
       and p.latitude is not null and p.longitude is not null
       and p.onboarding_complete and not p.is_suspended
       and p.birth_date <= (current_date - interval '18 years')::date
+      and exists (select 1 from public.profile_photos pp where pp.user_id = p.id and pp.moderation_status = 'approved')
       and not public.is_blocked_pair(auth.uid(), p.id)
       and not exists (select 1 from public.likes l where l.actor_id = auth.uid() and l.target_id = p.id)
   )
