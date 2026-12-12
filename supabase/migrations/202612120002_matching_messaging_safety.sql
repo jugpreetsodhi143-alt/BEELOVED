@@ -99,18 +99,34 @@ $function$;
 revoke all on function public.is_blocked_pair(uuid, uuid) from public;
 grant execute on function public.is_blocked_pair(uuid, uuid) to authenticated;
 
+create or replace function public.is_pair_active(user_a uuid, user_b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (
+    select 1 from public.profiles p1
+    join public.profiles p2 on p2.id = user_b
+    where p1.id = user_a and not p1.is_suspended and not p2.is_suspended
+  ) and not public.is_blocked_pair(user_a, user_b);
+$function$;
+revoke all on function public.is_pair_active(uuid, uuid) from public;
+grant execute on function public.is_pair_active(uuid, uuid) to authenticated;
+
 drop policy if exists "match participants can read" on public.matches;
 create policy "match participants can read" on public.matches
   for select to authenticated using (
     auth.uid() in (user_one, user_two)
-    and not public.is_blocked_pair(user_one, user_two)
+    and public.is_pair_active(user_one, user_two)
   );
 
 create policy "matched users read conversations" on public.conversations
   for select to authenticated using (
     exists (select 1 from public.matches m
       where m.id = match_id and auth.uid() in (m.user_one, m.user_two)
-        and not public.is_blocked_pair(m.user_one, m.user_two))
+        and public.is_pair_active(m.user_one, m.user_two))
   );
 create policy "conversation members read messages" on public.messages
   for select to authenticated using (
@@ -205,7 +221,7 @@ security definer
 set search_path = public, pg_temp
 as $function$
   with me as (
-    select latitude, longitude from public.profiles where id = auth.uid()
+    select latitude, longitude, is_suspended from public.profiles where id = auth.uid()
   ),
   candidates as (
     select p.id, p.display_name,
@@ -224,6 +240,7 @@ as $function$
       order by pp.position limit 1
     ) ph on true
     where auth.uid() is not null
+      and not me.is_suspended
       and me.latitude is not null and me.longitude is not null
       and exists (select 1 from public.profile_photos own_photo where own_photo.user_id = auth.uid() and own_photo.moderation_status = 'approved')
       and p.id <> auth.uid()
@@ -231,7 +248,7 @@ as $function$
       and p.onboarding_complete and not p.is_suspended
       and p.birth_date <= (current_date - interval '18 years')::date
       and exists (select 1 from public.profile_photos pp where pp.user_id = p.id and pp.moderation_status = 'approved')
-      and not public.is_blocked_pair(auth.uid(), p.id)
+      and public.is_pair_active(auth.uid(), p.id)
       and not exists (select 1 from public.likes l where l.actor_id = auth.uid() and l.target_id = p.id)
   )
   select candidates.id, candidates.display_name, candidates.age, candidates.bio,
@@ -271,9 +288,8 @@ as $function$
   join public.profiles p2 on p2.id = m.user_two
   where auth.uid() is not null
     and auth.uid() in (m.user_one, m.user_two)
-    and not exists (select 1 from public.blocks b where
-      (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
-      (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
+    and not p1.is_suspended and not p2.is_suspended
+    and public.is_pair_active(m.user_one, m.user_two)
   order by m.created_at desc;
 $function$;
 revoke all on function public.my_matches() from public;
