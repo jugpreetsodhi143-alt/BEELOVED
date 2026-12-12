@@ -1,31 +1,45 @@
-# BEELOVED architecture (starter)
+# BEELOVED architecture
 
-BEELOVED is an Android-first dating product with a separately deployed admin web app.
+BEELOVED is an Android-first dating product with a separately deployed Next.js admin console and a dedicated Supabase backend.
 
 ## Components
-- `apps/mobile`: Flutter Android client.
-- `apps/admin`: Next.js admin console starter.
-- `supabase/migrations`: database schema, constraints and row-level security.
-- Supabase Auth: identity and sessions.
-- Supabase Postgres: profiles, likes, matches, blocks and reports.
-- Supabase Storage: private profile media buckets (configure policies before use).
-- Google Drive: optional encrypted backup destination, implemented server-side only.
 
-## Security principles
-- Never put a Supabase service-role key, Google OAuth client secret, or Drive refresh token in either client app.
-- Enable RLS on every user-owned table. The migration establishes baseline policies; review them before production.
-- Public profile discovery must not return exact GPS coordinates. Require location permission for discovery, store coordinates privately, and expose only a coarse area/distance. Do not reveal a user's live or exact location to other users.
-- Admin access must be granted through trusted server-side authorization, not a client-side role flag.
-- Use private storage buckets, signed URLs, upload limits, image moderation and abuse reporting.
-- A device/account cannot be guaranteed to represent one human. Add phone/email verification, rate limits, device-abuse detection and manual review before launch.
+- `apps/mobile`: Flutter Android client with email/password authentication, adult onboarding, discovery, likes, mutual matches, chat, block and report actions.
+- `apps/admin`: Next.js admin console with session verification, database-backed admin roles, member suspension/verification and report review APIs.
+- `supabase/migrations`: schema, constraints, RLS, safe discovery/matching RPCs, conversations, messages, private profile media and admin audit tables.
+- Supabase Auth: member identity and sessions.
+- Supabase Postgres: profiles, likes, matches, blocks, reports, conversations, messages, admin roles and audit logs.
+- Supabase Storage: private profile media bucket.
+- `backup`: scheduled worker exports PostgreSQL and private profile media, encrypts the archive with GPG AES-256 and uploads it to Google Drive through OAuth.
 
-## Local setup
-1. Install Flutter and Node.js.
-2. Create a separate Supabase project for BEELOVED.
-3. Apply `supabase/migrations/202612120001_initial_schema.sql`.
-4. Configure Supabase Auth providers and private Storage buckets.
-5. Run mobile with `--dart-define=SUPABASE_URL=...` and `--dart-define=SUPABASE_ANON_KEY=...`.
-6. Copy `apps/admin/.env.example` to `.env.local` and configure the public Supabase URL and anon key.
-7. Implement and test server-side admin authorization before enabling admin operations.
+## Security controls
 
-This is a foundation, not a production-ready dating service. Security review, moderation workflows, age assurance, privacy/legal review, backup restore tests and end-to-end tests are required before public launch.
+- Mobile/browser clients use only the public anon key. Service-role credentials and Google OAuth secrets stay server-side.
+- RLS is enabled on user-owned tables. User clients cannot insert likes directly; the `like_profile` RPC checks blocks and creates mutual matches transactionally.
+- Discovery and match RPCs return selected public fields only. Exact GPS coordinates are not returned by discovery.
+- A database trigger enforces the adult age rule at onboarding and prevents members from self-setting verification or suspension flags.
+- Profile photo metadata can be submitted as pending only; members cannot approve their own media.
+- Blocking suppresses discovery, match visibility and chat access.
+- Admin APIs validate the session and `admin_roles` membership server-side on every request. No public policy allows self-provisioning admin roles.
+- Admin member/report changes are recorded in `admin_audit_logs`.
+- Private profile media is stored in a non-public bucket and user paths are scoped by authenticated user ID.
+- Backups are encrypted before upload. The encryption passphrase must be stored separately from Google Drive.
+
+## Required setup
+
+1. Create a new BEELOVED Supabase project. Never reuse SOLIN GREEN resources or credentials.
+2. Apply migrations in numeric order:
+   - `202612120001_initial_schema.sql`
+   - `202612120002_matching_messaging_safety.sql`
+   - `202612120003_admin_and_private_storage.sql`
+3. Configure email confirmation, password policy, rate limits and abuse controls in Supabase Auth.
+4. Provision the project owner using the trusted SQL instructions in [ADMIN_SETUP.md](ADMIN_SETUP.md).
+5. Configure the mobile app with the BEELOVED URL and public anon key only.
+6. Deploy `apps/admin` with the public URL/anon key and server-only service-role key. Follow [ADMIN_SETUP.md](ADMIN_SETUP.md).
+7. Configure all backup secrets listed in [backup/README.md](../backup/README.md), run a manual backup and complete a restore drill.
+
+## Remaining launch work
+
+This is an implementation foundation, not a certified production service. Profile photo upload/approval workflow, account deletion/export, preferences and compatibility ranking, location-based distance filtering, push notifications, realtime chat, identity/phone verification, advanced abuse detection, privacy/legal documentation, security review and comprehensive end-to-end tests remain before public launch.
+
+Location permission must be explained and requested only when the member uses location-based discovery. Store precise coordinates privately and expose only a coarse area or approximate distance. Never show live or exact GPS coordinates to other members.
