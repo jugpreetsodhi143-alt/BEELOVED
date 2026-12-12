@@ -107,6 +107,9 @@ begin
   if not exists (select 1 from profiles where id = actor and onboarding_complete and not is_suspended) then
     raise exception 'Complete onboarding before liking profiles';
   end if;
+  if not exists (select 1 from profile_photos where user_id = actor and moderation_status = 'approved') then
+    raise exception 'Your profile photo must be approved before you can like profiles';
+  end if;
   if not exists (select 1 from profiles where id = target_user_id and onboarding_complete and not is_suspended) then
     raise exception 'Profile unavailable';
   end if;
@@ -182,6 +185,7 @@ as $function$
     ) ph on true
     where auth.uid() is not null
       and me.latitude is not null and me.longitude is not null
+      and exists (select 1 from public.profile_photos own_photo where own_photo.user_id = auth.uid() and own_photo.moderation_status = 'approved')
       and p.id <> auth.uid()
       and p.latitude is not null and p.longitude is not null
       and p.onboarding_complete and not p.is_suspended
