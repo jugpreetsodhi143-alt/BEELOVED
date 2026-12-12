@@ -24,7 +24,13 @@ export default function Home() {
     const { data: { user } } = await client.auth.getUser();
     if (!user) { setRole(null); setSessionReady(true); return; }
     const { data, error } = await client.from("admin_roles").select("role").eq("user_id", user.id).maybeSingle();
-    setRole(!error && data ? data as AdminRole : null);
+    if (!error && data) {
+      setRole(data as AdminRole);
+    } else {
+      setRole(null);
+      setMessage("This account is not provisioned as a BEELOVED administrator.");
+      await client.auth.signOut();
+    }
     setSessionReady(true);
   }
 
