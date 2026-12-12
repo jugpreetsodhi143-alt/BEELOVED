@@ -32,7 +32,7 @@ if 'android:host="login-callback"' not in content:
     if activity_marker not in content:
         raise SystemExit("Could not find Android MainActivity in generated manifest")
     import re
-    match = re.search(r'<activity\\b[^>]*>', content)
+    match = re.search(r'<activity[^>]*>', content)
     if not match:
         raise SystemExit("Could not find Android activity opening tag")
     content = content[:match.end()] + intent_filter + content[match.end():]
