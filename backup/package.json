@@ -1,0 +1,13 @@
+{
+  "name": "beeloved-backup-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "export-storage": "node export-storage.mjs",
+    "upload-drive": "node upload-drive.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "googleapis": "^144.0.0"
+  }
+}
