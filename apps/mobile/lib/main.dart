@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -158,11 +161,17 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final bio = TextEditingController();
   final city = TextEditingController();
   DateTime? birthDate;
+  List<XFile> selectedPhotos = [];
   bool saving = false;
   String? error;
 
   @override
   void dispose() { name.dispose(); bio.dispose(); city.dispose(); super.dispose(); }
+
+  Future<void> choosePhotos() async {
+    final photos = await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 1600);
+    if (photos.isNotEmpty && mounted) setState(() => selectedPhotos = photos.take(6).toList());
+  }
 
   Future<void> chooseBirthDate() async {
     final now = DateTime.now();
@@ -194,8 +203,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),
       );
-      final user = Supabase.instance.client.auth.currentUser!;
-      await Supabase.instance.client.from('profiles').upsert({
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser!;
+      await client.from('profiles').upsert({
         'id': user.id,
         'display_name': name.text.trim(),
         'birth_date': birthDate!.toIso8601String().split('T').first,
@@ -203,9 +213,32 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'city': city.text.trim().isEmpty ? null : city.text.trim(),
         'latitude': position.latitude,
         'longitude': position.longitude,
-        'onboarding_complete': true,
+        'onboarding_complete': false,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      final existingPhotos = await client.from('profile_photos').select('position').eq('user_id', user.id);
+      if (existingPhotos.isEmpty && selectedPhotos.isEmpty) {
+        throw Exception('Add at least one profile photo. New photos are reviewed before your profile appears.');
+      }
+      var position = existingPhotos.length;
+      if (position + selectedPhotos.length > 6) throw Exception('You can have up to six profile photos.');
+      for (final photo in selectedPhotos) {
+        final extension = photo.name.contains('.') ? photo.name.split('.').last.toLowerCase() : 'jpg';
+        final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}-${position}.${extension}';
+        await client.storage.from('beeloved-profile-media').upload(
+          storagePath, File(photo.path),
+          fileOptions: FileOptions(contentType: photo.mimeType ?? 'image/jpeg', upsert: false),
+        );
+        await client.from('profile_photos').insert({
+          'user_id': user.id, 'storage_path': storagePath,
+          'position': position, 'moderation_status': 'pending',
+        });
+        position++;
+      }
+      await client.from('profiles').update({
+        'onboarding_complete': true,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', user.id);
       if (mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthGate()), (route) => false);
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -231,6 +264,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       TextField(controller: city, maxLength: 80, decoration: const InputDecoration(labelText: 'City or area (optional)')),
       const SizedBox(height: 12),
       TextField(controller: bio, maxLength: 500, maxLines: 4, decoration: const InputDecoration(labelText: 'About you (optional)')),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(onPressed: choosePhotos, icon: const Icon(Icons.add_a_photo), label: Text('Choose profile photos (${selectedPhotos.length}/6)')),
+      if (selectedPhotos.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${selectedPhotos.length} photo(s) selected. Photos are reviewed before your profile is shown.', style: Theme.of(context).textTheme.bodySmall)),
+      const SizedBox(height: 8),
       if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
       const SizedBox(height: 18),
       FilledButton(onPressed: saving ? null : save, child: Text(saving ? 'Saving…' : 'Save and continue')),
