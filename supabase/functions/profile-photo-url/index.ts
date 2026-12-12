@@ -40,9 +40,12 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Profile unavailable" }, { status: 404, headers: corsHeaders });
   }
 
-  const { data: blocked } = await admin.rpc("is_blocked_pair", { user_a: user.id, user_b: target.id });
-  const { data: alreadyLiked } = await admin.from("likes").select("id")
-    .eq("actor_id", user.id).eq("target_id", target.id).maybeSingle();
+  const [{ data: blockForward }, { data: blockReverse }, { data: alreadyLiked }] = await Promise.all([
+    admin.from("blocks").select("blocker_id").eq("blocker_id", user.id).eq("blocked_id", target.id).maybeSingle(),
+    admin.from("blocks").select("blocker_id").eq("blocker_id", target.id).eq("blocked_id", user.id).maybeSingle(),
+    admin.from("likes").select("id").eq("actor_id", user.id).eq("target_id", target.id).maybeSingle(),
+  ]);
+  const blocked = Boolean(blockForward || blockReverse);
   const lat1 = viewer.latitude * Math.PI / 180;
   const lat2 = target.latitude * Math.PI / 180;
   const dLat = lat2 - lat1;
