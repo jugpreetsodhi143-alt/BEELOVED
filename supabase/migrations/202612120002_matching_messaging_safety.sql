@@ -161,6 +161,39 @@ $$;
 revoke all on function public.discover_profiles(integer) from public;
 grant execute on function public.discover_profiles(integer) to authenticated;
 
+
+create or replace function public.my_matches()
+returns table (
+  match_id uuid, conversation_id uuid, other_user_id uuid,
+  display_name text, city text, birth_date date, is_verified boolean,
+  matched_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $
+  select m.id, c.id,
+         case when m.user_one = auth.uid() then p2.id else p1.id end,
+         case when m.user_one = auth.uid() then p2.display_name else p1.display_name end,
+         case when m.user_one = auth.uid() then p2.city else p1.city end,
+         case when m.user_one = auth.uid() then p2.birth_date else p1.birth_date end,
+         case when m.user_one = auth.uid() then p2.is_verified else p1.is_verified end,
+         m.created_at
+  from public.matches m
+  join public.conversations c on c.match_id = m.id
+  join public.profiles p1 on p1.id = m.user_one
+  join public.profiles p2 on p2.id = m.user_two
+  where auth.uid() is not null
+    and auth.uid() in (m.user_one, m.user_two)
+    and not exists (select 1 from public.blocks b where
+      (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
+      (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
+  order by m.created_at desc;
+$;
+revoke all on function public.my_matches() from public;
+grant execute on function public.my_matches() to authenticated;
+
 create index if not exists messages_conversation_created_idx
   on public.messages(conversation_id, created_at desc);
 create index if not exists profile_photos_user_position_idx
