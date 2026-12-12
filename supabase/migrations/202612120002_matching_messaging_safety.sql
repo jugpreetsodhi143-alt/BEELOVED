@@ -191,7 +191,7 @@ language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $
+as $function$
   select m.id, c.id,
          case when m.user_one = auth.uid() then p2.id else p1.id end,
          case when m.user_one = auth.uid() then p2.display_name else p1.display_name end,
@@ -209,7 +209,7 @@ as $
       (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
       (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
   order by m.created_at desc;
-$;
+$function$;
 revoke all on function public.my_matches() from public;
 grant execute on function public.my_matches() to authenticated;
 
