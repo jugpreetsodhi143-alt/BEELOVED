@@ -5,6 +5,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
 type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
+type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };
 
 export default function Home() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -16,7 +17,7 @@ export default function Home() {
   const [sessionReady, setSessionReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [reports, setReports] = useState<Report[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);\n  const [members, setMembers] = useState<Member[]>([]);
 
   async function verifyAdmin() {
     if (!client) return;
@@ -36,7 +37,14 @@ export default function Home() {
     setReports(payload.reports ?? []);
   }
 
-  useEffect(() => { if (role) void loadReports(); }, [role]);
+  async function loadMembers() {
+    const response = await fetch("/api/admin/members", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) { setMessage(payload.error ?? "Could not load members."); return; }
+    setMembers(payload.members ?? []);
+  }
+
+  useEffect(() => { if (role) { void loadReports(); void loadMembers(); } }, [role]);
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,9 +68,9 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function signOut() {
+  async function updateMember(userId: string, action: string) {\n    const reason = window.prompt("Enter the reason for this account action (required):");\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage("");\n    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? "Could not update member.");\n    else await loadMembers();\n    setBusy(false);\n  }\n\n  async function signOut() {
     await client?.auth.signOut();
-    setRole(null); setReports([]); setMessage("Signed out.");
+    setRole(null); setReports([]); setMembers([]); setMessage("Signed out.");
   }
 
   return (
@@ -76,7 +84,22 @@ export default function Home() {
             <div><h2 style={{ marginBottom: 4 }}>Moderation queue</h2><p style={{ marginTop: 0 }}>Verified admin role: <strong>{role.role}</strong></p></div>
             <button onClick={signOut} style={button}>Sign out</button>
           </div>
-          <button onClick={() => void loadReports()} disabled={busy} style={secondaryButton}>Refresh reports</button>
+          <button onClick={() => { void loadReports(); void loadMembers(); }} disabled={busy} style={secondaryButton}>Refresh data</button>
+          <h2 style={{ marginTop: 28 }}>Member accounts</h2>
+          {members.length === 0 ? <p>No member profiles found.</p> : members.map(member => (
+            <article key={member.id} style={reportCard}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <strong>{member.display_name}{member.city ? ` · ${member.city}` : ""}</strong>
+                <span style={pill}>{member.is_suspended ? "Suspended" : member.is_verified ? "Verified" : "Unverified"}</span>
+              </div>
+              <small>{member.id}<br/>Profile complete: {member.onboarding_complete ? "Yes" : "No"}</small>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                {(role.role === "owner" || role.role === "moderator") && <button disabled={busy} onClick={() => void updateMember(member.id, member.is_suspended ? "unsuspend" : "suspend")} style={secondaryButton}>{member.is_suspended ? "Restore account" : "Suspend account"}</button>}
+                {role.role === "owner" && <button disabled={busy} onClick={() => void updateMember(member.id, member.is_verified ? "unverify" : "verify")} style={button}>{member.is_verified ? "Remove verification" : "Mark verified"}</button>}
+              </div>
+            </article>
+          ))}
+          <h2 style={{ marginTop: 32 }}>Safety reports</h2>
           {reports.length === 0 ? <p>No reports found, or the queue has not loaded yet.</p> : reports.map(report => (
             <article key={report.id} style={reportCard}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
