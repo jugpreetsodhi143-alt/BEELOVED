@@ -206,7 +206,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'onboarding_complete': true,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
-      if (mounted) setState(() {});
+      if (mounted) Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const DiscoveryScreen()));
     } catch (_) {
       if (mounted) setState(() => error = 'Could not save your profile. Check your connection and try again.');
     } finally {
