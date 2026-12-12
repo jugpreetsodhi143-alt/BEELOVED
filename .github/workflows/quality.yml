@@ -21,7 +21,7 @@ jobs:
           channel: stable
       - name: Generate Android platform project
         working-directory: apps/mobile
-        run: flutter create --platforms=android --project-name beeloved --org com.beeloved --no-pub .
+        run: bash ../../scripts/prepare-android.sh
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
