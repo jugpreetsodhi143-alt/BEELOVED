@@ -42,7 +42,7 @@ alter table public.messages enable row level security;
 create policy "members read own photo metadata" on public.profile_photos
   for select to authenticated using (auth.uid() = user_id);
 create policy "members add pending photo metadata" on public.profile_photos
-  for insert to authenticated with check (auth.uid() = user_id and moderation_status = 'pending');
+  for insert to authenticated with check (auth.uid() = user_id and moderation_status = 'pending' and storage_path like auth.uid()::text || '/%');
 create policy "members delete own photo metadata" on public.profile_photos
   for delete to authenticated using (auth.uid() = user_id);
 create or replace function public.is_blocked_pair(user_a uuid, user_b uuid)
