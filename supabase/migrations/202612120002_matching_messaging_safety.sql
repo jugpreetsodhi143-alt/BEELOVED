@@ -157,6 +157,7 @@ declare
   actor uuid := auth.uid();
   new_match_id uuid;
   new_conversation_id uuid;
+  distance_km double precision;
 begin
   if actor is null then raise exception 'Authentication required'; end if;
   if target_user_id is null or target_user_id = actor then raise exception 'Invalid target'; end if;
@@ -170,6 +171,17 @@ begin
     raise exception 'Profile unavailable';
   end if;
   if not exists (select 1 from profile_photos where user_id = target_user_id and moderation_status = 'approved') then
+    raise exception 'Profile unavailable';
+  end if;
+  select 6371.0 * acos(least(1.0, greatest(-1.0,
+    cos(radians(a.latitude)) * cos(radians(t.latitude)) *
+    cos(radians(t.longitude) - radians(a.longitude)) +
+    sin(radians(a.latitude)) * sin(radians(t.latitude))
+  ))) into distance_km
+  from profiles a join profiles t on t.id = target_user_id
+  where a.id = actor and a.latitude is not null and a.longitude is not null
+    and t.latitude is not null and t.longitude is not null;
+  if distance_km is null or distance_km > 100 then
     raise exception 'Profile unavailable';
   end if;
   if exists (select 1 from blocks b where
@@ -255,7 +267,7 @@ as $function$
     candidates.city, candidates.country_code, candidates.is_verified, candidates.photo_path,
     (round(candidates.exact_distance_km / 5.0) * 5)::integer as distance_km
   from candidates
-  where candidates.exact_distance_km <= greatest(1, least(coalesce(max_distance_km, 100), 500))
+  where candidates.exact_distance_km <= greatest(1, least(coalesce(max_distance_km, 100), 100))
   order by candidates.exact_distance_km asc
   limit greatest(1, least(coalesce(result_limit, 20), 50));
 $function$;
