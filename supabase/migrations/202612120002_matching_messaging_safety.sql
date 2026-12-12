@@ -8,8 +8,6 @@ alter table public.profiles
   add column if not exists is_verified boolean not null default false,
   add column if not exists is_suspended boolean not null default false;
 
-alter table public.profiles
-  add constraint profiles_adult_only check (birth_date <= (current_date - interval '18 years')::date);
 
 create table if not exists public.profile_photos (
   id uuid primary key default gen_random_uuid(),
@@ -151,6 +149,7 @@ as $$
   limit greatest(1, least(coalesce(result_limit, 20), 50));
 $$;
 
+revoke all on function public.discover_profiles(integer) from public;
 grant execute on function public.discover_profiles(integer) to authenticated;
 
 create index if not exists messages_conversation_created_idx
