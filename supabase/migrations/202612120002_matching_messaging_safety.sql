@@ -125,7 +125,7 @@ returns table (
 )
 language sql
 stable
-security invoker
+security definer
 set search_path = public, pg_temp
 as $$
   select p.id, p.display_name, p.birth_date, p.bio, p.city,
