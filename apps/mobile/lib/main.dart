@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -182,6 +183,17 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     }
     setState(() { saving = true; error = null; });
     try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw Exception('Enable location services to use nearby discovery.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission is required for nearby discovery. You can change it in Android Settings.');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),
+      );
       final user = Supabase.instance.client.auth.currentUser!;
       await Supabase.instance.client.from('profiles').upsert({
         'id': user.id,
@@ -189,12 +201,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'birth_date': birthDate!.toIso8601String().split('T').first,
         'bio': bio.text.trim(),
         'city': city.text.trim().isEmpty ? null : city.text.trim(),
+        'latitude': position.latitude,
+        'longitude': position.longitude,
         'onboarding_complete': true,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
       if (mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthGate()), (route) => false);
     } catch (_) {
-      if (mounted) setState(() => error = 'Could not save your profile. Check your connection and try again.');
+      if (mounted) setState(() => error = _.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -207,6 +221,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       Text('Let people get to know you', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
       const Text('Only share information you are comfortable making visible to other members.'),
+      const SizedBox(height: 8),
+      const Text('Location is required for nearby discovery. Your precise coordinates are stored privately and are never shown to other members.', style: TextStyle(fontSize: 13)),
       const SizedBox(height: 20),
       TextField(controller: name, maxLength: 60, decoration: const InputDecoration(labelText: 'Display name')),
       const SizedBox(height: 12),
