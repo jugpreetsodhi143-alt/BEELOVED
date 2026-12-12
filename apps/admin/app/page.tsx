@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
+type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
 
 export default function Home() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -15,6 +16,7 @@ export default function Home() {
   const [sessionReady, setSessionReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [reports, setReports] = useState<Report[]>([]);
 
   async function verifyAdmin() {
     if (!client) return;
@@ -27,6 +29,15 @@ export default function Home() {
 
   useEffect(() => { void verifyAdmin(); }, [client]);
 
+  async function loadReports() {
+    const response = await fetch("/api/admin/reports", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) { setMessage(payload.error ?? "Could not load moderation queue."); return; }
+    setReports(payload.reports ?? []);
+  }
+
+  useEffect(() => { if (role) void loadReports(); }, [role]);
+
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!client) return;
@@ -37,30 +48,55 @@ export default function Home() {
     setBusy(false);
   }
 
+  async function updateReport(id: string, status: string) {
+    setBusy(true); setMessage("");
+    const response = await fetch("/api/admin/reports", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    const payload = await response.json();
+    if (!response.ok) setMessage(payload.error ?? "Could not update report.");
+    else await loadReports();
+    setBusy(false);
+  }
+
   async function signOut() {
     await client?.auth.signOut();
-    setRole(null);
-    setMessage("Signed out.");
+    setRole(null); setReports([]); setMessage("Signed out.");
   }
 
   return (
-    <main style={{ maxWidth: 760, margin: "64px auto", padding: 24, fontFamily: "Arial, sans-serif", color: "#30202a" }}>
+    <main style={{ maxWidth: 900, margin: "52px auto", padding: 24, fontFamily: "Arial, sans-serif", color: "#30202a" }}>
       <p style={{ color: "#9d426c", fontWeight: 800, letterSpacing: 4 }}>BEELOVED</p>
       <h1 style={{ fontSize: 34 }}>Private Admin Console</h1>
-      {!client ? <section style={panel}><h2>Configuration required</h2><p>Set the separate BEELOVED NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY environment variables. Never use a service-role key in this app.</p></section>
+      {!client ? <section style={panel}><h2>Configuration required</h2><p>Set the separate BEELOVED Supabase URL and public anon key. The service-role key must remain server-side only.</p></section>
       : !sessionReady ? <p>Checking secure session…</p>
       : role ? <section style={panel}>
-          <h2>Admin access verified</h2>
-          <p>Signed-in role: <strong>{role.role}</strong></p>
-          <p>This account has an explicit row in the BEELOVED admin_roles table. No public signup or self-service role assignment is provided.</p>
-          <h3>Operations modules</h3>
-          <ul><li>Member and verification review — pending implementation</li><li>Reports and moderation queue — pending implementation</li><li>Audit log viewer — pending implementation</li><li>Backup and restore status — pending implementation</li></ul>
-          <p>Administrative data actions must be implemented through separately authorized server-side endpoints before this console is used operationally.</p>
-          <button onClick={signOut} style={button}>Sign out</button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div><h2 style={{ marginBottom: 4 }}>Moderation queue</h2><p style={{ marginTop: 0 }}>Verified admin role: <strong>{role.role}</strong></p></div>
+            <button onClick={signOut} style={button}>Sign out</button>
+          </div>
+          <button onClick={() => void loadReports()} disabled={busy} style={secondaryButton}>Refresh reports</button>
+          {reports.length === 0 ? <p>No reports found, or the queue has not loaded yet.</p> : reports.map(report => (
+            <article key={report.id} style={reportCard}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <strong>{report.reason}</strong><span style={pill}>{report.status}</span>
+              </div>
+              <p>{report.details || "No additional details supplied."}</p>
+              <small>Reported account: {report.reported_user_id}<br/>Submitted: {new Date(report.created_at).toLocaleString()}</small>
+              {(role.role === "owner" || role.role === "moderator") && report.status !== "resolved" && report.status !== "dismissed" &&
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+                  <button disabled={busy} onClick={() => void updateReport(report.id, "reviewing")} style={secondaryButton}>Mark reviewing</button>
+                  <button disabled={busy} onClick={() => void updateReport(report.id, "resolved")} style={button}>Resolve</button>
+                  <button disabled={busy} onClick={() => void updateReport(report.id, "dismissed")} style={secondaryButton}>Dismiss</button>
+                </div>}
+            </article>
+          ))}
+          <p style={{ fontSize: 12, color: "#74636c", marginTop: 24 }}>All moderation updates are sent through server-side role checks and recorded in the audit log.</p>
         </section>
       : <section style={panel}>
           <h2>Administrator sign in</h2>
-          <p>Only accounts provisioned by the project owner can enter. Ordinary member accounts are denied.</p>
+          <p>Only accounts provisioned in the BEELOVED admin_roles table can enter. Ordinary member accounts are denied.</p>
           <form onSubmit={signIn}>
             <label style={label}>Email</label>
             <input value={email} onChange={e => setEmail(e.target.value)} type="email" autoComplete="username" required style={input}/>
@@ -68,8 +104,8 @@ export default function Home() {
             <input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={input}/>
             <button disabled={busy} type="submit" style={button}>{busy ? "Checking…" : "Sign in"}</button>
           </form>
-          {message && <p role="alert">{message}</p>}
         </section>}
+      {message && <p role="alert" style={{ color: "#9a2944" }}>{message}</p>}
       <p style={{ fontSize: 12, color: "#74636c", marginTop: 28 }}>BEELOVED admin is independent from SOLIN GREEN. Keep deployment access restricted and use HTTPS.</p>
     </main>
   );
@@ -78,4 +114,7 @@ export default function Home() {
 const panel: React.CSSProperties = { background: "white", border: "1px solid #eadde3", borderRadius: 18, padding: 24, marginTop: 24 };
 const label: React.CSSProperties = { display: "block", marginTop: 14, marginBottom: 6, fontWeight: 700 };
 const input: React.CSSProperties = { boxSizing: "border-box", width: "100%", padding: 12, border: "1px solid #d8cbd1", borderRadius: 8 };
-const button: React.CSSProperties = { marginTop: 18, padding: "12px 18px", border: 0, borderRadius: 9, background: "#8b315b", color: "white", fontWeight: 700, cursor: "pointer" };
+const button: React.CSSProperties = { marginTop: 12, padding: "11px 16px", border: 0, borderRadius: 9, background: "#8b315b", color: "white", fontWeight: 700, cursor: "pointer" };
+const secondaryButton: React.CSSProperties = { marginTop: 12, padding: "10px 14px", border: "1px solid #d8cbd1", borderRadius: 9, background: "white", color: "#54213d", cursor: "pointer" };
+const reportCard: React.CSSProperties = { border: "1px solid #eadde3", borderRadius: 12, padding: 16, marginTop: 14 };
+const pill: React.CSSProperties = { borderRadius: 99, background: "#f4e8ee", padding: "4px 10px", fontSize: 12 };
