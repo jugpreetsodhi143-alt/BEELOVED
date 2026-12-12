@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "../../../lib/require-admin";
+import { requireAdmin } from "../../../../lib/require-admin";
 
 export async function GET() {
   const access = await requireAdmin();
