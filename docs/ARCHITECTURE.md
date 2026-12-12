@@ -40,6 +40,6 @@ BEELOVED is an Android-first dating product with a separately deployed Next.js a
 
 ## Remaining launch work
 
-This is an implementation foundation, not a certified production service. Profile photo upload/approval workflow, account deletion/export, preferences and compatibility ranking, location-based distance filtering, push notifications, realtime chat, identity/phone verification, advanced abuse detection, privacy/legal documentation, security review and comprehensive end-to-end tests remain before public launch.
+This is an implementation foundation, not a certified production service. Profile editing and rejected-photo replacement/deletion, account deletion/export, preferences and compatibility ranking, push notifications, realtime chat, phone/identity verification, advanced abuse detection, privacy/legal documentation, security review and comprehensive end-to-end tests remain before public launch. The photo URL Edge Function must be deployed separately.
 
 Location permission must be explained and requested only when the member uses location-based discovery. Store precise coordinates privately and expose only a coarse area or approximate distance. Never show live or exact GPS coordinates to other members.
