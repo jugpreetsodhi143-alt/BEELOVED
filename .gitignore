@@ -1,0 +1,24 @@
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+*.iml
+.idea/
+.vscode/
+android/local.properties
+ios/Flutter/Generated.xcconfig
+
+# Node
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
