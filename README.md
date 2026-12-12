@@ -13,12 +13,12 @@ BEELOVED is an Android-first dating product focused on genuine connections, prof
 
 ## Current implementation status
 
-The repository now contains working implementation foundations, but it is **not yet production-ready**. The mobile app has account sign-in/sign-up, adult profile onboarding and basic discovery/like calls. Database migrations include profile privacy, adult onboarding enforcement, likes/matches, blocks, reports, conversations/messages, private photo metadata and admin authorization. The admin console verifies a signed-in user's database role.
+The repository now contains working implementation foundations, but it is **not yet production-ready**. The mobile app includes email/password authentication, adult onboarding, required foreground location capture, private photo upload, moderated discovery, likes, mutual matches, text messaging, block and report actions. Database migrations include private-coordinate radius discovery, adult-age enforcement, protected verification flags, RLS, matching, messaging, private photo storage and admin roles. The admin console includes server-verified access, member actions, photo moderation, report review and audit writes.
 
 Still required before the test-and-launch phase:
-- Complete the user experience for profile photos, preferences, match list, messaging, block/report and account deletion.
-- Implement server-side admin moderation endpoints and audit logging.
-- Configure and validate Supabase Auth, database migrations, private Storage and administrator provisioning.
+- Complete profile editing and rejected-photo replacement/deletion, preference filters, realtime chat and account deletion/export.
+- Add phone/identity verification, abuse rate limits, push notifications and compatibility ranking.
+- Configure and validate Supabase Auth, database migrations, private Storage, the photo URL Edge Function and administrator provisioning.
 - Configure Google OAuth and GitHub Actions secrets; run the encrypted backup workflow and complete a restore drill.
 - Add comprehensive automated tests, security review, privacy/legal documents, age/identity verification and Google Play release assets. See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for the current checklist.
 - Verify CI builds and fix every reported issue.
@@ -35,7 +35,7 @@ Apply these migrations in order to a **new, separate BEELOVED Supabase project**
 2. `supabase/migrations/202612120002_matching_messaging_safety.sql`
 3. `supabase/migrations/202612120003_admin_and_private_storage.sql`
 
-Do not apply them to SOLIN GREEN.
+Do not apply them to SOLIN GREEN. Then deploy the photo URL Edge Function with `supabase functions deploy profile-photo-url`.
 
 ## Mobile local run
 
