@@ -355,6 +355,41 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     }
   }
 
+  Future<void> addReplacementPhoto() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1600);
+    if (picked == null || !mounted) return;
+    try {
+      final client = Supabase.instance.client;
+      final uid = client.auth.currentUser!.id;
+      final rejected = await client.from('profile_photos').select('id,storage_path,position')
+        .eq('user_id', uid).eq('moderation_status', 'rejected');
+      for (final photo in rejected) {
+        await client.storage.from('beeloved-profile-media').remove([photo['storage_path'] as String]);
+        await client.from('profile_photos').delete().eq('id', photo['id']);
+      }
+      final remaining = await client.from('profile_photos').select('position').eq('user_id', uid);
+      final used = remaining.map<int>((row) => row['position'] as int).toSet();
+      final available = List<int>.generate(6, (index) => index).firstWhere(
+        (index) => !used.contains(index), orElse: () => -1,
+      );
+      if (available < 0) throw Exception('All six photo slots are in use. Wait for review or contact support.');
+      final extension = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'jpg';
+      final storagePath = '${uid}/${DateTime.now().microsecondsSinceEpoch}-${available}.${extension}';
+      await client.storage.from('beeloved-profile-media').upload(
+        storagePath, File(picked.path),
+        fileOptions: FileOptions(contentType: picked.mimeType ?? 'image/jpeg', upsert: false),
+      );
+      await client.from('profile_photos').insert({
+        'user_id': uid, 'storage_path': storagePath,
+        'position': available, 'moderation_status': 'pending',
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Replacement photo submitted for review.')));
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   Future<void> like(Map<String, dynamic> person) async {
     try {
       final result = await Supabase.instance.client.rpc('like_profile', params: {'target_user_id': person['id']});
@@ -375,7 +410,15 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       IconButton(onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout)),
     ]),
     body: loading ? const Center(child: CircularProgressIndicator()) : error != null
-      ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center)))
+      ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            Text(error!, textAlign: TextAlign.center),
+            if (error!.contains('rejected')) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: addReplacementPhoto, icon: const Icon(Icons.add_a_photo), label: const Text('Submit a new photo')),
+            ],
+          ],
+        )))
       : people.isEmpty ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('No profiles to show yet. Check back later.', textAlign: TextAlign.center)))
       : ListView.builder(
         padding: const EdgeInsets.all(18),
