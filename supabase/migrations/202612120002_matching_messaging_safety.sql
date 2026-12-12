@@ -39,6 +39,46 @@ alter table public.profile_photos enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 
+
+-- Server-enforced age and trust-state protections. Members cannot self-verify or unsuspend.
+create or replace function public.guard_profile_trust_fields()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $function$
+begin
+  if new.onboarding_complete and new.birth_date > (current_date - interval '18 years')::date then
+    raise exception 'BEELOVED is for adults aged 18 and over';
+  end if;
+  if auth.uid() is not null then
+    if tg_op = 'INSERT' and (new.is_verified or new.is_suspended) then
+      raise exception 'Verification and suspension status are controlled by administrators';
+    end if;
+    if tg_op = 'UPDATE' and (
+      new.is_verified is distinct from old.is_verified or
+      new.is_suspended is distinct from old.is_suspended
+    ) then
+      raise exception 'Verification and suspension status are controlled by administrators';
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists profiles_guard_trust_fields on public.profiles;
+create trigger profiles_guard_trust_fields
+before insert or update on public.profiles
+for each row execute function public.guard_profile_trust_fields();
+
+-- Likes can only be created through the validated like_profile() RPC.
+drop policy if exists "users can send own likes" on public.likes;
+
+-- Members may submit new reports only; report status is managed by the admin API.
+drop policy if exists "reporter can submit report" on public.reports;
+create policy "reporter can submit report" on public.reports
+  for insert to authenticated with check (auth.uid() = reporter_id and status = 'open');
+
 create policy "members read own photo metadata" on public.profile_photos
   for select to authenticated using (auth.uid() = user_id);
 create policy "members add pending photo metadata" on public.profile_photos
