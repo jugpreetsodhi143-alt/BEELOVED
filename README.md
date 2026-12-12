@@ -39,9 +39,10 @@ Do not apply them to SOLIN GREEN.
 
 ## Mobile local run
 
-From `apps/mobile`:
+From `apps/mobile` (the Android platform folder is generated from the committed preparation script):
 
 ```bash
+bash ../../scripts/prepare-android.sh
 flutter pub get
 flutter run --dart-define=SUPABASE_URL=https://YOUR-BEELOVED-PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_BEELOVED_PUBLIC_ANON_KEY
 ```
@@ -61,7 +62,7 @@ Provision admin roles only from a trusted database session. Ordinary users must 
 
 ## Backups
 
-See [backup/README.md](backup/README.md) for required GitHub Actions secrets, encryption, Google Drive upload and recovery requirements. A backup is not considered reliable until a restore has been completed and verified.
+See [docs/ADMIN_SETUP.md](docs/ADMIN_SETUP.md) for owner provisioning and [backup/README.md](backup/README.md) for required GitHub Actions secrets, encryption, Google Drive upload and recovery requirements. A backup is not considered reliable until a restore has been completed and verified.
 
 ## Privacy and safety
 
