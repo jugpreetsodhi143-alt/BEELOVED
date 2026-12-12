@@ -31,20 +31,22 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const [{ data: viewer }, { data: target }] = await Promise.all([
+  const [{ data: viewer, error: viewerError }, { data: target, error: targetError }] = await Promise.all([
     admin.from("profiles").select("latitude,longitude,onboarding_complete,is_suspended").eq("id", user.id).maybeSingle(),
     admin.from("profiles").select("id,latitude,longitude,onboarding_complete,is_suspended").eq("id", body.targetUserId).maybeSingle(),
   ]);
+  if (viewerError || targetError) return Response.json({ error: "Profile lookup failed" }, { status: 503, headers: corsHeaders });
   if (!viewer?.onboarding_complete || viewer.is_suspended || !target?.onboarding_complete || target.is_suspended ||
       viewer.latitude == null || viewer.longitude == null || target.latitude == null || target.longitude == null) {
     return Response.json({ error: "Profile unavailable" }, { status: 404, headers: corsHeaders });
   }
 
-  const [{ data: blockForward }, { data: blockReverse }, { data: alreadyLiked }] = await Promise.all([
+  const [{ data: blockForward, error: blockForwardError }, { data: blockReverse, error: blockReverseError }, { data: alreadyLiked, error: likeError }] = await Promise.all([
     admin.from("blocks").select("blocker_id").eq("blocker_id", user.id).eq("blocked_id", target.id).maybeSingle(),
     admin.from("blocks").select("blocker_id").eq("blocker_id", target.id).eq("blocked_id", user.id).maybeSingle(),
     admin.from("likes").select("id").eq("actor_id", user.id).eq("target_id", target.id).maybeSingle(),
   ]);
+  if (blockForwardError || blockReverseError || likeError) return Response.json({ error: "Profile access check failed" }, { status: 503, headers: corsHeaders });
   const blocked = Boolean(blockForward || blockReverse);
   const lat1 = viewer.latitude * Math.PI / 180;
   const lat2 = target.latitude * Math.PI / 180;
@@ -56,9 +58,10 @@ Deno.serve(async (request: Request) => {
     return Response.json({ error: "Profile unavailable" }, { status: 404, headers: corsHeaders });
   }
 
-  const { data: photo } = await admin.from("profile_photos").select("storage_path")
+  const { data: photo, error: photoError } = await admin.from("profile_photos").select("storage_path")
     .eq("user_id", target.id).eq("moderation_status", "approved")
     .order("position", { ascending: true }).limit(1).maybeSingle();
+  if (photoError) return Response.json({ error: "Photo lookup failed" }, { status: 503, headers: corsHeaders });
   if (!photo) return Response.json({ error: "Photo not approved" }, { status: 404, headers: corsHeaders });
 
   const { data: signed, error } = await admin.storage.from("beeloved-profile-media")
