@@ -22,3 +22,9 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local backup material (never commit plaintext or encrypted backup files)
+backup-output/
+*.dump
+*.gpg
+*.tar.gz
