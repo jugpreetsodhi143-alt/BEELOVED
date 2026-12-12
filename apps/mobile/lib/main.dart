@@ -307,10 +307,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         itemCount: people.length,
         itemBuilder: (context, index) {
           final p = people[index];
-          final dob = DateTime.parse(p['birth_date'] as String);
-          final now = DateTime.now();
-          var age = now.year - dob.year;
-          if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) age--;
+          final age = p['age'] as int;
           return Card(
             clipBehavior: Clip.antiAlias,
             margin: const EdgeInsets.only(bottom: 16),
