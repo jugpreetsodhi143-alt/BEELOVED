@@ -207,8 +207,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
       if (mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthGate()), (route) => false);
-    } catch (_) {
-      if (mounted) setState(() => error = _.toString().replaceFirst('Exception: ', ''));
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -255,7 +255,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   Future<void> load() async {
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client.rpc('discover_profiles', params: {'result_limit': 20});
+      final rows = await Supabase.instance.client.rpc('discover_profiles', params: {'result_limit': 20, 'max_distance_km': 100});
       people = (rows as List).cast<Map<String, dynamic>>();
     } catch (_) {
       error = 'Discovery is not available yet. Check that the latest BEELOVED database migrations are applied.';
@@ -334,6 +334,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${p['display_name']}, $age', style: Theme.of(context).textTheme.titleLarge),
                   if ((p['city'] ?? '').toString().isNotEmpty) Text(p['city'].toString()),
+                  if (p['distance_km'] != null) Text('About ${p['distance_km']} km away', style: Theme.of(context).textTheme.bodySmall),
                 ])),
                 if (p['is_verified'] == true) const Icon(Icons.verified, color: Colors.blue),
               ]),
