@@ -27,9 +27,10 @@ export async function PATCH(request: NextRequest) {
     .update({ status: body.status }).eq("id", body.id)
     .select("id,reported_user_id,status").maybeSingle();
   if (error || !data) return NextResponse.json({ error: "Could not update report." }, { status: 500 });
-  await access.adminClient.from("admin_audit_logs").insert({
+  const { error: auditError } = await access.adminClient.from("admin_audit_logs").insert({
     actor_id: access.user.id, action: "report_status_changed",
     target_user_id: data.reported_user_id, details: { report_id: data.id, status: data.status },
   });
+  if (auditError) return NextResponse.json({ error: "Report updated, but audit logging failed. Stop and investigate before further moderation." }, { status: 500 });
   return NextResponse.json({ report: data });
 }
