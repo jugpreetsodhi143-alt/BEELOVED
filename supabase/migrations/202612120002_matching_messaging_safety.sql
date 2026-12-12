@@ -1,0 +1,161 @@
+-- BEELOVED feature and safety foundation (migration 2).
+-- Apply only after 202612120001_initial_schema.sql in the separate BEELOVED project.
+
+alter table public.profiles
+  add column if not exists gender text,
+  add column if not exists interested_in text[] not null default '{}',
+  add column if not exists onboarding_complete boolean not null default false,
+  add column if not exists is_verified boolean not null default false,
+  add column if not exists is_suspended boolean not null default false;
+
+alter table public.profiles
+  add constraint profiles_adult_only check (birth_date <= (current_date - interval '18 years')::date);
+
+create table if not exists public.profile_photos (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  storage_path text not null unique,
+  position smallint not null default 0 check (position between 0 and 5),
+  moderation_status text not null default 'pending'
+    check (moderation_status in ('pending','approved','rejected')),
+  created_at timestamptz not null default now(),
+  unique(user_id, position)
+);
+
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null unique references public.matches(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(body) between 1 and 4000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+
+alter table public.profile_photos enable row level security;
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+
+create policy "owners manage own photo metadata" on public.profile_photos
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "matched users read conversations" on public.conversations
+  for select to authenticated using (
+    exists (select 1 from public.matches m
+      where m.id = match_id and auth.uid() in (m.user_one, m.user_two))
+  );
+create policy "conversation members read messages" on public.messages
+  for select to authenticated using (
+    exists (
+      select 1 from public.conversations c
+      join public.matches m on m.id = c.match_id
+      where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
+    )
+  );
+create policy "conversation members send messages" on public.messages
+  for insert to authenticated with check (
+    auth.uid() = sender_id and exists (
+      select 1 from public.conversations c
+      join public.matches m on m.id = c.match_id
+      where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
+    )
+  );
+
+create or replace function public.like_profile(target_user_id uuid)
+returns table (matched boolean, conversation_id uuid)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  actor uuid := auth.uid();
+  new_match_id uuid;
+  new_conversation_id uuid;
+begin
+  if actor is null then raise exception 'Authentication required'; end if;
+  if target_user_id is null or target_user_id = actor then raise exception 'Invalid target'; end if;
+  if not exists (select 1 from profiles where id = actor and onboarding_complete and not is_suspended) then
+    raise exception 'Complete onboarding before liking profiles';
+  end if;
+  if not exists (select 1 from profiles where id = target_user_id and onboarding_complete and not is_suspended) then
+    raise exception 'Profile unavailable';
+  end if;
+  if exists (select 1 from blocks b where
+      (b.blocker_id = actor and b.blocked_id = target_user_id) or
+      (b.blocker_id = target_user_id and b.blocked_id = actor)) then
+    raise exception 'Profile unavailable';
+  end if;
+
+  insert into likes(actor_id, target_id) values (actor, target_user_id)
+    on conflict (actor_id, target_id) do nothing;
+
+  if exists (select 1 from likes l where l.actor_id = target_user_id and l.target_id = actor) then
+    insert into matches(user_one, user_two)
+      values (least(actor, target_user_id), greatest(actor, target_user_id))
+      on conflict (user_one, user_two) do nothing
+      returning id into new_match_id;
+    if new_match_id is null then
+      select id into new_match_id from matches
+        where user_one = least(actor, target_user_id) and user_two = greatest(actor, target_user_id);
+    end if;
+    insert into conversations(match_id) values (new_match_id)
+      on conflict (match_id) do nothing
+      returning id into new_conversation_id;
+    if new_conversation_id is null then
+      select id into new_conversation_id from conversations where match_id = new_match_id;
+    end if;
+    return query select true, new_conversation_id;
+  else
+    return query select false, null::uuid;
+  end if;
+end;
+$$;
+
+revoke all on function public.like_profile(uuid) from public;
+grant execute on function public.like_profile(uuid) to authenticated;
+
+create or replace function public.discover_profiles(result_limit integer default 20)
+returns table (
+  id uuid, display_name text, birth_date date, bio text, city text,
+  country_code text, is_verified boolean, photo_path text
+)
+language sql
+stable
+security invoker
+set search_path = public, pg_temp
+as $$
+  select p.id, p.display_name, p.birth_date, p.bio, p.city,
+         p.country_code, p.is_verified, ph.storage_path
+  from public.profiles p
+  left join lateral (
+    select pp.storage_path from public.profile_photos pp
+    where pp.user_id = p.id and pp.moderation_status = 'approved'
+    order by pp.position limit 1
+  ) ph on true
+  where auth.uid() is not null
+    and p.id <> auth.uid()
+    and p.onboarding_complete
+    and not p.is_suspended
+    and p.birth_date <= (current_date - interval '18 years')::date
+    and not exists (
+      select 1 from public.blocks b where
+        (b.blocker_id = auth.uid() and b.blocked_id = p.id) or
+        (b.blocker_id = p.id and b.blocked_id = auth.uid())
+    )
+    and not exists (select 1 from public.likes l where l.actor_id = auth.uid() and l.target_id = p.id)
+  order by p.created_at desc
+  limit greatest(1, least(coalesce(result_limit, 20), 50));
+$$;
+
+grant execute on function public.discover_profiles(integer) to authenticated;
+
+create index if not exists messages_conversation_created_idx
+  on public.messages(conversation_id, created_at desc);
+create index if not exists profile_photos_user_position_idx
+  on public.profile_photos(user_id, position);
+create index if not exists profiles_discovery_idx
+  on public.profiles(onboarding_complete, is_suspended, created_at desc);
