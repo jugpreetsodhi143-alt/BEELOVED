@@ -144,41 +144,59 @@ $$;
 revoke all on function public.like_profile(uuid) from public;
 grant execute on function public.like_profile(uuid) to authenticated;
 
-create or replace function public.discover_profiles(result_limit integer default 20)
+drop function if exists public.discover_profiles(integer);
+create or replace function public.discover_profiles(
+  result_limit integer default 20,
+  max_distance_km integer default 100
+)
 returns table (
   id uuid, display_name text, age integer, bio text, city text,
-  country_code text, is_verified boolean, photo_path text
+  country_code text, is_verified boolean, photo_path text, distance_km integer
 )
 language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $$
-  select p.id, p.display_name, extract(year from age(current_date, p.birth_date))::integer, p.bio, p.city,
-         p.country_code, p.is_verified, ph.storage_path
-  from public.profiles p
-  left join lateral (
-    select pp.storage_path from public.profile_photos pp
-    where pp.user_id = p.id and pp.moderation_status = 'approved'
-    order by pp.position limit 1
-  ) ph on true
-  where auth.uid() is not null
-    and p.id <> auth.uid()
-    and p.onboarding_complete
-    and not p.is_suspended
-    and p.birth_date <= (current_date - interval '18 years')::date
-    and not exists (
-      select 1 from public.blocks b where
-        (b.blocker_id = auth.uid() and b.blocked_id = p.id) or
-        (b.blocker_id = p.id and b.blocked_id = auth.uid())
-    )
-    and not exists (select 1 from public.likes l where l.actor_id = auth.uid() and l.target_id = p.id)
-  order by p.created_at desc
+as $function$
+  with me as (
+    select latitude, longitude from public.profiles where id = auth.uid()
+  ),
+  candidates as (
+    select p.id, p.display_name,
+      extract(year from age(current_date, p.birth_date))::integer as age,
+      p.bio, p.city, p.country_code, p.is_verified, ph.storage_path as photo_path,
+      6371.0 * acos(least(1.0, greatest(-1.0,
+        cos(radians(me.latitude)) * cos(radians(p.latitude)) *
+        cos(radians(p.longitude) - radians(me.longitude)) +
+        sin(radians(me.latitude)) * sin(radians(p.latitude))
+      ))) as exact_distance_km
+    from public.profiles p
+    cross join me
+    left join lateral (
+      select pp.storage_path from public.profile_photos pp
+      where pp.user_id = p.id and pp.moderation_status = 'approved'
+      order by pp.position limit 1
+    ) ph on true
+    where auth.uid() is not null
+      and me.latitude is not null and me.longitude is not null
+      and p.id <> auth.uid()
+      and p.latitude is not null and p.longitude is not null
+      and p.onboarding_complete and not p.is_suspended
+      and p.birth_date <= (current_date - interval '18 years')::date
+      and not public.is_blocked_pair(auth.uid(), p.id)
+      and not exists (select 1 from public.likes l where l.actor_id = auth.uid() and l.target_id = p.id)
+  )
+  select candidates.id, candidates.display_name, candidates.age, candidates.bio,
+    candidates.city, candidates.country_code, candidates.is_verified, candidates.photo_path,
+    (round(candidates.exact_distance_km / 5.0) * 5)::integer as distance_km
+  from candidates
+  where candidates.exact_distance_km <= greatest(1, least(coalesce(max_distance_km, 100), 500))
+  order by candidates.exact_distance_km asc
   limit greatest(1, least(coalesce(result_limit, 20), 50));
-$$;
+$function$;
 
-revoke all on function public.discover_profiles(integer) from public;
-grant execute on function public.discover_profiles(integer) to authenticated;
+revoke all on function public.discover_profiles(integer, integer) from public;
+grant execute on function public.discover_profiles(integer, integer) to authenticated;
 
 
 create or replace function public.my_matches()
