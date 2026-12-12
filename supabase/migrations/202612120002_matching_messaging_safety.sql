@@ -134,7 +134,7 @@ create policy "conversation members read messages" on public.messages
       select 1 from public.conversations c
       join public.matches m on m.id = c.match_id
       where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
-        and not public.is_blocked_pair(m.user_one, m.user_two)
+        and public.is_pair_active(m.user_one, m.user_two)
     )
   );
 create policy "conversation members send messages" on public.messages
@@ -143,7 +143,7 @@ create policy "conversation members send messages" on public.messages
       select 1 from public.conversations c
       join public.matches m on m.id = c.match_id
       where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
-        and not public.is_blocked_pair(m.user_one, m.user_two)
+        and public.is_pair_active(m.user_one, m.user_two)
     )
   );
 
