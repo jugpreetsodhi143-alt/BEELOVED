@@ -292,8 +292,19 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   Future<void> load() async {
     setState(() { loading = true; error = null; });
     try {
-      final rows = await Supabase.instance.client.rpc('discover_profiles', params: {'result_limit': 20, 'max_distance_km': 100});
-      people = (rows as List).cast<Map<String, dynamic>>();
+      final client = Supabase.instance.client;
+      final rows = await client.rpc('discover_profiles', params: {'result_limit': 20, 'max_distance_km': 100});
+      final rawPeople = (rows as List).cast<Map<String, dynamic>>();
+      people = await Future.wait(rawPeople.map((person) async {
+        final path = person['photo_path'];
+        if (path == null) return person;
+        try {
+          final response = await client.functions.invoke('profile-photo-url', body: {'targetUserId': person['id']});
+          final data = response.data;
+          if (data is Map && data['signedUrl'] is String) return {...person, 'photo_url': data['signedUrl']};
+        } catch (_) {}
+        return person;
+      }));
     } catch (_) {
       error = 'Discovery is not available yet. Check that the latest BEELOVED database migrations are applied.';
     } finally {
@@ -366,7 +377,11 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             margin: const EdgeInsets.only(bottom: 16),
             child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const CircleAvatar(radius: 28, child: Icon(Icons.person, size: 30)),
+                CircleAvatar(
+                  radius: 28,
+                  backgroundImage: p['photo_url'] is String ? NetworkImage(p['photo_url'] as String) : null,
+                  child: p['photo_url'] is String ? null : const Icon(Icons.person, size: 30),
+                ),
                 const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${p['display_name']}, $age', style: Theme.of(context).textTheme.titleLarge),
