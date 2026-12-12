@@ -293,6 +293,17 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     setState(() { loading = true; error = null; });
     try {
       final client = Supabase.instance.client;
+      final userId = client.auth.currentUser!.id;
+      final ownPhotos = await client.from('profile_photos').select('moderation_status').eq('user_id', userId);
+      final approved = ownPhotos.any((photo) => photo['moderation_status'] == 'approved');
+      if (!approved) {
+        final pending = ownPhotos.any((photo) => photo['moderation_status'] == 'pending');
+        people = [];
+        error = pending
+          ? 'Your profile photo is being reviewed. Discovery will unlock after approval.'
+          : 'Your profile needs an approved photo before discovery can begin. Contact support if your photo was rejected.';
+        return;
+      }
       final rows = await client.rpc('discover_profiles', params: {'result_limit': 20, 'max_distance_km': 100});
       final rawPeople = (rows as List).cast<Map<String, dynamic>>();
       people = await Future.wait(rawPeople.map((person) async {
