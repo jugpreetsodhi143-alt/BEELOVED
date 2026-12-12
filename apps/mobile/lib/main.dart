@@ -83,6 +83,15 @@ class LoadingScreen extends StatelessWidget {
   Widget build(BuildContext context) => const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
+class ErrorScreen extends StatelessWidget {
+  const ErrorScreen({super.key, required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(message, textAlign: TextAlign.center))),
+  );
+}
+
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
   @override
@@ -200,7 +209,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
         throw Exception('Location permission is required for nearby discovery. You can change it in Android Settings.');
       }
-      final position = await Geolocator.getCurrentPosition(
+      final locationPosition = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),
       );
       final client = Supabase.instance.client;
@@ -211,8 +220,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'birth_date': birthDate!.toIso8601String().split('T').first,
         'bio': bio.text.trim(),
         'city': city.text.trim().isEmpty ? null : city.text.trim(),
-        'latitude': position.latitude,
-        'longitude': position.longitude,
+        'latitude': locationPosition.latitude,
+        'longitude': locationPosition.longitude,
         'onboarding_complete': false,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
@@ -220,20 +229,20 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       if (existingPhotos.isEmpty && selectedPhotos.isEmpty) {
         throw Exception('Add at least one profile photo. New photos are reviewed before your profile appears.');
       }
-      var position = existingPhotos.length;
-      if (position + selectedPhotos.length > 6) throw Exception('You can have up to six profile photos.');
+      var photoPosition = existingPhotos.length;
+      if (photoPosition + selectedPhotos.length > 6) throw Exception('You can have up to six profile photos.');
       for (final photo in selectedPhotos) {
         final extension = photo.name.contains('.') ? photo.name.split('.').last.toLowerCase() : 'jpg';
-        final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}-${position}.${extension}';
+        final storagePath = '${user.id}/${DateTime.now().microsecondsSinceEpoch}-${photoPosition}.${extension}';
         await client.storage.from('beeloved-profile-media').upload(
           storagePath, File(photo.path),
           fileOptions: FileOptions(contentType: photo.mimeType ?? 'image/jpeg', upsert: false),
         );
         await client.from('profile_photos').insert({
           'user_id': user.id, 'storage_path': storagePath,
-          'position': position, 'moderation_status': 'pending',
+          'position': photoPosition, 'moderation_status': 'pending',
         });
-        position++;
+        photoPosition++;
       }
       await client.from('profiles').update({
         'onboarding_complete': true,
