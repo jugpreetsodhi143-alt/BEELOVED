@@ -248,6 +248,38 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     }
   }
 
+  Future<void> moderateProfile(Map<String, dynamic> person, String action) async {
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser!.id;
+    try {
+      if (action == 'block') {
+        await client.from('blocks').insert({'blocker_id': uid, 'blocked_id': person['id']});
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This profile has been blocked.')));
+      } else {
+        final details = await showDialog<String>(context: context, builder: (dialogContext) {
+          final controller = TextEditingController();
+          return AlertDialog(
+            title: const Text('Report profile'),
+            content: TextField(controller: controller, maxLines: 3, maxLength: 2000, decoration: const InputDecoration(hintText: 'Tell us what happened')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Submit report')),
+            ],
+          );
+        });
+        if (details == null || details.length < 3) return;
+        await client.from('reports').insert({
+          'reporter_id': uid, 'reported_user_id': person['id'],
+          'reason': 'Member safety report', 'details': details, 'status': 'open',
+        });
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you.')));
+      }
+      await load();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not complete this safety action. Please try again.')));
+    }
+  }
+
   Future<void> like(Map<String, dynamic> person) async {
     try {
       final result = await Supabase.instance.client.rpc('like_profile', params: {'target_user_id': person['id']});
@@ -263,6 +295,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('BEELOVED'), actions: [
+      IconButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MatchesScreen())), icon: const Icon(Icons.chat_bubble_outline)),
       IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
       IconButton(onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout)),
     ]),
@@ -292,6 +325,14 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 if (p['is_verified'] == true) const Icon(Icons.verified, color: Colors.blue),
               ]),
               if ((p['bio'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 14), child: Text(p['bio'].toString())),
+              Align(alignment: Alignment.centerRight, child: PopupMenuButton<String>(
+                tooltip: 'Safety options',
+                onSelected: (value) => moderateProfile(p, value),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'block', child: Text('Block this profile')),
+                  PopupMenuItem(value: 'report', child: Text('Report this profile')),
+                ],
+              )),
               const SizedBox(height: 16),
               SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => like(p), icon: const Icon(Icons.favorite), label: const Text('Like'))),
             ])),
@@ -299,4 +340,138 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         },
       ),
   );
+}
+
+
+class MatchesScreen extends StatefulWidget {
+  const MatchesScreen({super.key});
+  @override
+  State<MatchesScreen> createState() => _MatchesScreenState();
+}
+
+class _MatchesScreenState extends State<MatchesScreen> {
+  List<Map<String, dynamic>> matches = [];
+  bool loading = true;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    setState(() => loading = true);
+    try {
+      final result = await Supabase.instance.client.rpc('my_matches');
+      matches = (result as List).cast<Map<String, dynamic>>();
+    } catch (_) {
+      matches = [];
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Your matches'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+    body: loading ? const Center(child: CircularProgressIndicator())
+      : matches.isEmpty ? const Center(child: Text('Your mutual matches will appear here.'))
+      : ListView.builder(
+        itemCount: matches.length,
+        itemBuilder: (context, index) {
+          final match = matches[index];
+          final name = (match['display_name'] ?? 'BEELOVED member').toString();
+          return ListTile(
+            leading: CircleAvatar(child: Text(name.isNotEmpty ? name[0].toUpperCase() : 'B')),
+            title: Text(name),
+            subtitle: Text((match['city'] ?? 'Matched with you').toString()),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MessagesScreen(
+              conversationId: match['conversation_id'].toString(), otherName: name,
+            ))),
+          );
+        },
+      ),
+  );
+}
+
+class MessagesScreen extends StatefulWidget {
+  const MessagesScreen({super.key, required this.conversationId, required this.otherName});
+  final String conversationId;
+  final String otherName;
+  @override
+  State<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends State<MessagesScreen> {
+  final composer = TextEditingController();
+  List<Map<String, dynamic>> messages = [];
+  bool loading = true;
+  bool sending = false;
+  String? error;
+  @override
+  void initState() { super.initState(); load(); }
+  @override
+  void dispose() { composer.dispose(); super.dispose(); }
+  Future<void> load() async {
+    try {
+      final result = await Supabase.instance.client.from('messages')
+        .select('id,sender_id,body,created_at')
+        .eq('conversation_id', widget.conversationId)
+        .order('created_at');
+      messages = (result as List).cast<Map<String, dynamic>>();
+      error = null;
+    } catch (_) { error = 'Messages could not be loaded. This conversation may be unavailable.'; }
+    finally { if (mounted) setState(() => loading = false); }
+  }
+  Future<void> send() async {
+    final body = composer.text.trim();
+    if (body.isEmpty || sending) return;
+    setState(() => sending = true);
+    try {
+      await Supabase.instance.client.from('messages').insert({
+        'conversation_id': widget.conversationId,
+        'sender_id': Supabase.instance.client.auth.currentUser!.id,
+        'body': body,
+      });
+      composer.clear();
+      await load();
+    } catch (_) {
+      if (mounted) setState(() => error = 'Message could not be sent. Check whether either member has blocked the other.');
+    } finally { if (mounted) setState(() => sending = false); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final myId = Supabase.instance.client.auth.currentUser?.id;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.otherName), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      body: Column(children: [
+        Expanded(child: loading ? const Center(child: CircularProgressIndicator())
+          : error != null && messages.isEmpty ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center)))
+          : ListView.builder(
+            padding: const EdgeInsets.all(16), itemCount: messages.length,
+            itemBuilder: (context, index) {
+              final message = messages[index];
+              final mine = message['sender_id'] == myId;
+              return Align(
+                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 300),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: mine ? const Color(0xFFF1DCE6) : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(message['body'].toString()),
+                ),
+              );
+            },
+          )),
+        if (error != null && messages.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(error!, style: const TextStyle(color: Colors.red))),
+        SafeArea(child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          child: Row(children: [
+            Expanded(child: TextField(controller: composer, minLines: 1, maxLines: 4, maxLength: 4000, decoration: const InputDecoration(hintText: 'Write a respectful message', counterText: ''))),
+            const SizedBox(width: 8),
+            IconButton.filled(onPressed: sending ? null : send, icon: const Icon(Icons.send)),
+          ]),
+        )),
+      ]),
+    );
+  }
 }
