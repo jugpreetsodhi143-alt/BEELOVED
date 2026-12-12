@@ -5,7 +5,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
 type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
-type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };
+type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };\ntype Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null };
 
 export default function Home() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -17,7 +17,7 @@ export default function Home() {
   const [sessionReady, setSessionReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [reports, setReports] = useState<Report[]>([]);\n  const [members, setMembers] = useState<Member[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);\n  const [members, setMembers] = useState<Member[]>([]);\n  const [photos, setPhotos] = useState<Photo[]>([]);
 
   async function verifyAdmin() {
     if (!client) return;
@@ -44,7 +44,14 @@ export default function Home() {
     setMembers(payload.members ?? []);
   }
 
-  useEffect(() => { if (role) { void loadReports(); void loadMembers(); } }, [role]);
+  async function loadPhotos() {
+    const response = await fetch("/api/admin/photos", { cache: "no-store" });
+    const payload = await response.json();
+    if (!response.ok) { setMessage(payload.error ?? "Could not load photo queue."); return; }
+    setPhotos(payload.photos ?? []);
+  }
+
+  useEffect(() => { if (role) { void loadReports(); void loadMembers(); void loadPhotos(); } }, [role]);
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,9 +75,9 @@ export default function Home() {
     setBusy(false);
   }
 
-  async function updateMember(userId: string, action: string) {\n    const reason = window.prompt("Enter the reason for this account action (required):");\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage("");\n    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? "Could not update member.");\n    else await loadMembers();\n    setBusy(false);\n  }\n\n  async function signOut() {
+  async function updateMember(userId: string, action: string) {\n    const reason = window.prompt("Enter the reason for this account action (required):");\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage("");\n    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? "Could not update member.");\n    else await loadMembers();\n    setBusy(false);\n  }\n\n  async function moderatePhoto(id: string, status: string) {\n    const reason = window.prompt('Enter a moderation reason (required):');\n    if (!reason?.trim()) return;\n    setBusy(true); setMessage('');\n    const response = await fetch('/api/admin/photos', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, reason }) });\n    const payload = await response.json();\n    if (!response.ok) setMessage(payload.error ?? 'Could not moderate photo.');\n    else await loadPhotos();\n    setBusy(false);\n  }\n\n  async function signOut() {
     await client?.auth.signOut();
-    setRole(null); setReports([]); setMembers([]); setMessage("Signed out.");
+    setRole(null); setReports([]); setMembers([]); setPhotos([]); setMessage("Signed out.");
   }
 
   return (
@@ -84,7 +91,7 @@ export default function Home() {
             <div><h2 style={{ marginBottom: 4 }}>Moderation queue</h2><p style={{ marginTop: 0 }}>Verified admin role: <strong>{role.role}</strong></p></div>
             <button onClick={signOut} style={button}>Sign out</button>
           </div>
-          <button onClick={() => { void loadReports(); void loadMembers(); }} disabled={busy} style={secondaryButton}>Refresh data</button>
+          <button onClick={() => { void loadReports(); void loadMembers(); void loadPhotos(); }} disabled={busy} style={secondaryButton}>Refresh data</button>
           <h2 style={{ marginTop: 28 }}>Member accounts</h2>
           {members.length === 0 ? <p>No member profiles found.</p> : members.map(member => (
             <article key={member.id} style={reportCard}>
@@ -99,6 +106,17 @@ export default function Home() {
               </div>
             </article>
           ))}
+          <h2 style={{ marginTop: 32 }}>Profile photo review</h2>
+          {photos.length === 0 ? <p>No photos are waiting for review.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: 14 }}>
+            {photos.map(photo => <article key={photo.id} style={reportCard}>
+              <strong>{photo.display_name}</strong>
+              {photo.signed_url ? <img src={photo.signed_url} alt="Pending member profile" style={{ width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 10, marginTop: 10 }} /> : <p>Preview unavailable</p>}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button disabled={busy} onClick={() => void moderatePhoto(photo.id, "approved")} style={button}>Approve</button>
+                <button disabled={busy} onClick={() => void moderatePhoto(photo.id, "rejected")} style={secondaryButton}>Reject</button>
+              </div>
+            </article>)}
+          </div>}
           <h2 style={{ marginTop: 32 }}>Safety reports</h2>
           {reports.length === 0 ? <p>No reports found, or the queue has not loaded yet.</p> : reports.map(report => (
             <article key={report.id} style={reportCard}>
