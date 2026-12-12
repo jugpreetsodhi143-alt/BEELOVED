@@ -146,7 +146,7 @@ grant execute on function public.like_profile(uuid) to authenticated;
 
 create or replace function public.discover_profiles(result_limit integer default 20)
 returns table (
-  id uuid, display_name text, birth_date date, bio text, city text,
+  id uuid, display_name text, age integer, bio text, city text,
   country_code text, is_verified boolean, photo_path text
 )
 language sql
@@ -154,7 +154,7 @@ stable
 security definer
 set search_path = public, pg_temp
 as $$
-  select p.id, p.display_name, p.birth_date, p.bio, p.city,
+  select p.id, p.display_name, extract(year from age(current_date, p.birth_date))::integer, p.bio, p.city,
          p.country_code, p.is_verified, ph.storage_path
   from public.profiles p
   left join lateral (
@@ -184,7 +184,7 @@ grant execute on function public.discover_profiles(integer) to authenticated;
 create or replace function public.my_matches()
 returns table (
   match_id uuid, conversation_id uuid, other_user_id uuid,
-  display_name text, city text, birth_date date, is_verified boolean,
+  display_name text, city text, age integer, is_verified boolean,
   matched_at timestamptz
 )
 language sql
@@ -196,7 +196,7 @@ as $function$
          case when m.user_one = auth.uid() then p2.id else p1.id end,
          case when m.user_one = auth.uid() then p2.display_name else p1.display_name end,
          case when m.user_one = auth.uid() then p2.city else p1.city end,
-         case when m.user_one = auth.uid() then p2.birth_date else p1.birth_date end,
+         extract(year from age(current_date, case when m.user_one = auth.uid() then p2.birth_date else p1.birth_date end))::integer,
          case when m.user_one = auth.uid() then p2.is_verified else p1.is_verified end,
          m.created_at
   from public.matches m
