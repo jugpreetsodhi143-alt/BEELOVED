@@ -44,7 +44,10 @@ create policy "owners manage own photo metadata" on public.profile_photos
 create policy "matched users read conversations" on public.conversations
   for select to authenticated using (
     exists (select 1 from public.matches m
-      where m.id = match_id and auth.uid() in (m.user_one, m.user_two))
+      where m.id = match_id and auth.uid() in (m.user_one, m.user_two)
+        and not exists (select 1 from public.blocks b where
+          (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
+          (b.blocker_id = m.user_two and b.blocked_id = m.user_one)))
   );
 create policy "conversation members read messages" on public.messages
   for select to authenticated using (
@@ -52,6 +55,9 @@ create policy "conversation members read messages" on public.messages
       select 1 from public.conversations c
       join public.matches m on m.id = c.match_id
       where c.id = conversation_id and auth.uid() in (m.user_one, m.user_two)
+        and not exists (select 1 from public.blocks b where
+          (b.blocker_id = m.user_one and b.blocked_id = m.user_two) or
+          (b.blocker_id = m.user_two and b.blocked_id = m.user_one))
     )
   );
 create policy "conversation members send messages" on public.messages
