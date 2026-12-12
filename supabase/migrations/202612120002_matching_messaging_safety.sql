@@ -39,8 +39,12 @@ alter table public.profile_photos enable row level security;
 alter table public.conversations enable row level security;
 alter table public.messages enable row level security;
 
-create policy "owners manage own photo metadata" on public.profile_photos
-  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "members read own photo metadata" on public.profile_photos
+  for select to authenticated using (auth.uid() = user_id);
+create policy "members add pending photo metadata" on public.profile_photos
+  for insert to authenticated with check (auth.uid() = user_id and moderation_status = 'pending');
+create policy "members delete own photo metadata" on public.profile_photos
+  for delete to authenticated using (auth.uid() = user_id);
 create policy "matched users read conversations" on public.conversations
   for select to authenticated using (
     exists (select 1 from public.matches m
