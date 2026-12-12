@@ -34,6 +34,13 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BEELOVED-debug-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
   admin:
     name: Admin web checks
