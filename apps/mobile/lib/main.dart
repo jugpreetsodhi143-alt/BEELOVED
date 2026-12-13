@@ -369,11 +369,13 @@ class CustomerProfileScreen extends StatefulWidget {
   State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
 }
 
-class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
+class _CustomerProfileScreenState extends State<CustomerProfileScreen> with WidgetsBindingObserver {
   late Future<Map<String, dynamic>?> profile;
   late Future<List<Map<String, dynamic>>> photos;
   @override
-  void initState() { super.initState(); refreshData(); Future<void>.microtask(updateCurrentLocation); }
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); refreshData(); Future<void>.microtask(updateCurrentLocation); }
+  @override void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
+  @override void didChangeAppLifecycleState(AppLifecycleState state) { if (state == AppLifecycleState.resumed) Future<void>.microtask(updateCurrentLocation); }
   void refreshData() { profile = loadProfile(); photos = loadPhotos(); }
   Future<void> updateCurrentLocation() async {
     try {
