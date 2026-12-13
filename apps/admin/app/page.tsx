@@ -33,6 +33,8 @@ export default function Home() {
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeBody, setNoticeBody] = useState("");
   const [sendingNotice, setSendingNotice] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deletingMember, setDeletingMember] = useState(false);
 
   async function verifyAdmin() {
     if (!client) { setSessionReady(true); return; }
@@ -137,6 +139,32 @@ export default function Home() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not send notification.");
     } finally { setSendingNotice(false); }
+  }
+
+  async function permanentlyDeleteMember() {
+    if (!selectedMember || deleteConfirmation !== "DELETE") {
+      setMessage("Type DELETE exactly to confirm permanent account removal.");
+      return;
+    }
+    setDeletingMember(true); setMessage("");
+    try {
+      const response = await fetch("/api/admin/members/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: selectedMember.id, confirmation: deleteConfirmation }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not permanently delete this account.");
+      const deletedName = selectedMember.display_name;
+      setMembers(current => current.filter(member => member.id !== selectedMember.id));
+      setSelectedMember(null);
+      setDeleteConfirmation("");
+      setMessage("Permanently deleted the account for " + deletedName + ".");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not permanently delete this account.");
+    } finally {
+      setDeletingMember(false);
+    }
   }
 
   async function signOut() {
