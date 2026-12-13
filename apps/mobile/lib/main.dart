@@ -69,7 +69,7 @@ class AuthGate extends StatelessWidget {
             if (profile.hasError) return ErrorScreen(message: 'Could not load your profile. Please try again.');
             final data = profile.data;
             if (data == null || data['onboarding_complete'] != true) return const ProfileSetupScreen();
-            return const DiscoveryScreen();
+            return const CustomerDashboard();
           },
         );
       },
@@ -333,6 +333,100 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   );
 }
 
+class CustomerDashboard extends StatefulWidget {
+  const CustomerDashboard({super.key});
+  @override
+  State<CustomerDashboard> createState() => _CustomerDashboardState();
+}
+
+class _CustomerDashboardState extends State<CustomerDashboard> {
+  int selected = 1;
+  final pages = const [CustomerProfileScreen(), DiscoveryScreen(), MatchesScreen(), CustomerNotificationsScreen()];
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: IndexedStack(index: selected, children: pages),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: selected,
+      onDestinationSelected: (index) => setState(() => selected = index),
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+        NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Discover'),
+        NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Matches'),
+        NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerts'),
+      ],
+    ),
+  );
+}
+
+class CustomerProfileScreen extends StatefulWidget {
+  const CustomerProfileScreen({super.key});
+  @override
+  State<CustomerProfileScreen> createState() => _CustomerProfileScreenState();
+}
+
+class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
+  late Future<Map<String, dynamic>?> profile;
+  @override
+  void initState() { super.initState(); profile = loadProfile(); }
+  Future<Map<String, dynamic>?> loadProfile() async {
+    final client = Supabase.instance.client;
+    return client.from('profiles').select('display_name,bio,city,birth_date,is_verified').eq('id', client.auth.currentUser!.id).maybeSingle();
+  }
+  int? ageFrom(dynamic value) {
+    if (value == null) return null;
+    final d = DateTime.tryParse(value.toString());
+    if (d == null) return null;
+    final now = DateTime.now();
+    return now.year - d.year - ((now.month < d.month || (now.month == d.month && now.day < d.day)) ? 1 : 0);
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My profile'), actions: [
+      IconButton(tooltip: 'Sign out', onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout)),
+    ]),
+    body: FutureBuilder<Map<String, dynamic>?>(future: profile, builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+      if (snapshot.hasError || snapshot.data == null) return Center(child: Text('Your profile could not be loaded.'));
+      final p = snapshot.data!;
+      final name = (p['display_name'] ?? 'BEELOVED member').toString();
+      final age = ageFrom(p['birth_date']);
+      return ListView(padding: const EdgeInsets.all(20), children: [
+        Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF8B315B), Color(0xFFC77991)]), borderRadius: BorderRadius.circular(24)), child: Column(children: [
+          const CircleAvatar(radius: 42, backgroundColor: Colors.white24, child: Icon(Icons.person, size: 48, color: Colors.white)),
+          const SizedBox(height: 14),
+          Text(age == null ? name : '$name, $age', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+          if ((p['city'] ?? '').toString().isNotEmpty) Text(p['city'].toString(), style: const TextStyle(color: Colors.white70)),
+          const SizedBox(height: 10),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.verified_user_outlined, color: Colors.white, size: 17), const SizedBox(width: 6), Text(p['is_verified'] == true ? 'Verified member' : 'Photo review status managed by BEELOVED', style: const TextStyle(color: Colors.white, fontSize: 12))]),
+        ])),
+        const SizedBox(height: 22),
+        Text('About me', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Text((p['bio'] ?? '').toString().isEmpty ? 'Add a little about yourself to help others get to know you.' : p['bio'].toString()))),
+        const SizedBox(height: 12),
+        Card(child: ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Profile photos'), subtitle: const Text('Your photos are reviewed before discovery is enabled.'))),
+        Card(child: const ListTile(leading: Icon(Icons.location_on_outlined), title: Text('Location privacy'), subtitle: Text('Your precise location is private and is not shown to other members.'))),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(onPressed: () => setState(() => profile = loadProfile()), icon: const Icon(Icons.refresh), label: const Text('Refresh profile')),
+      ]);
+    }),
+  );
+}
+
+class CustomerNotificationsScreen extends StatelessWidget {
+  const CustomerNotificationsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Notifications')),
+    body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 88, height: 88, decoration: BoxDecoration(color: const Color(0xFFF4E2EA), borderRadius: BorderRadius.circular(28)), child: const Icon(Icons.notifications_none_rounded, size: 46, color: Color(0xFF8B315B))),
+      const SizedBox(height: 20),
+      Text('You’re all caught up', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      const Text('Important updates and activity alerts will appear here. Notification delivery will be enabled when the notifications service is connected.', textAlign: TextAlign.center),
+    ]))),
+  );
+}
 class DiscoveryScreen extends StatefulWidget {
   const DiscoveryScreen({super.key});
   @override
