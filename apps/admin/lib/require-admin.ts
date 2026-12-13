@@ -2,14 +2,12 @@ import "server-only";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
 
 export async function requireAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !anonKey || !serviceKey) {
-    return { response: NextResponse.json({ error: "Admin server is not configured." }, { status: 503 }) } as const;
+  if (!url || !anonKey) {
+    return { response: NextResponse.json({ error: "Admin server is not configured. Check the Supabase URL and publishable key in Vercel." }, { status: 503 }) } as const;
   }
 
   const cookieStore = await cookies();
@@ -23,6 +21,9 @@ export async function requireAdmin() {
     },
   });
 
+  // Verify the real Supabase user, then verify the user's own admin_roles row.
+  // All following queries use this same user-scoped client and are protected by
+  // explicit administrator RLS policies. No service-role secret is needed.
   const { data: { user }, error } = await sessionClient.auth.getUser();
   if (error || !user) {
     return { response: NextResponse.json({ error: "Authentication required." }, { status: 401 }) } as const;
@@ -34,8 +35,5 @@ export async function requireAdmin() {
     return { response: NextResponse.json({ error: "Administrator access required." }, { status: 403 }) } as const;
   }
 
-  const adminClient = createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return { user, role: role.role as "owner" | "moderator" | "support", adminClient } as const;
+  return { user, role: role.role as "owner" | "moderator" | "support", adminClient: sessionClient } as const;
 }
