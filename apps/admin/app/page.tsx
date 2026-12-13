@@ -5,8 +5,9 @@ import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
 type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
-type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean };
-type Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null };
+type Member = { id: string; display_name: string; city: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean; created_at?: string };
+type Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null; created_at?: string };
+type Section = "overview" | "members" | "photos" | "reports";
 
 export default function Home() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -17,19 +18,23 @@ export default function Home() {
   const [role, setRole] = useState<AdminRole | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [reports, setReports] = useState<Report[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [section, setSection] = useState<Section>("overview");
+  const [search, setSearch] = useState("");
+  const [memberFilter, setMemberFilter] = useState("all");
+  const [reportFilter, setReportFilter] = useState("active");
 
   async function verifyAdmin() {
-    if (!client) return;
+    if (!client) { setSessionReady(true); return; }
     const { data: { user } } = await client.auth.getUser();
     if (!user) { setRole(null); setSessionReady(true); return; }
     const { data, error } = await client.from("admin_roles").select("role").eq("user_id", user.id).maybeSingle();
-    if (!error && data) {
-      setRole(data as AdminRole);
-    } else {
+    if (!error && data) setRole(data as AdminRole);
+    else {
       setRole(null);
       setMessage("This account is not provisioned as a BEELOVED administrator.");
       await client.auth.signOut();
@@ -42,25 +47,28 @@ export default function Home() {
   async function loadReports() {
     const response = await fetch("/api/admin/reports", { cache: "no-store" });
     const payload = await response.json();
-    if (!response.ok) { setMessage(payload.error ?? "Could not load moderation queue."); return; }
+    if (!response.ok) throw new Error(payload.error ?? "Could not load safety reports.");
     setReports(payload.reports ?? []);
   }
-
   async function loadMembers() {
     const response = await fetch("/api/admin/members", { cache: "no-store" });
     const payload = await response.json();
-    if (!response.ok) { setMessage(payload.error ?? "Could not load members."); return; }
+    if (!response.ok) throw new Error(payload.error ?? "Could not load member accounts.");
     setMembers(payload.members ?? []);
   }
-
   async function loadPhotos() {
     const response = await fetch("/api/admin/photos", { cache: "no-store" });
     const payload = await response.json();
-    if (!response.ok) { setMessage(payload.error ?? "Could not load photo queue."); return; }
+    if (!response.ok) throw new Error(payload.error ?? "Could not load photo review queue.");
     setPhotos(payload.photos ?? []);
   }
-
-  useEffect(() => { if (role) { void loadReports(); void loadMembers(); void loadPhotos(); } }, [role]);
+  async function refreshAll() {
+    setLoading(true); setMessage("");
+    try { await Promise.all([loadReports(), loadMembers(), loadPhotos()]); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Some dashboard data could not be loaded."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { if (role) void refreshAll(); }, [role]);
 
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,122 +79,116 @@ export default function Home() {
     else await verifyAdmin();
     setBusy(false);
   }
-
   async function updateReport(id: string, status: string) {
     setBusy(true); setMessage("");
-    const response = await fetch("/api/admin/reports", {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    const payload = await response.json();
-    if (!response.ok) setMessage(payload.error ?? "Could not update report.");
-    else await loadReports();
-    setBusy(false);
+    try {
+      const response = await fetch("/api/admin/reports", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not update report.");
+      await loadReports();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update report."); }
+    finally { setBusy(false); }
   }
-
   async function updateMember(userId: string, action: string) {
     const reason = window.prompt("Enter the reason for this account action (required):");
     if (!reason?.trim()) return;
     setBusy(true); setMessage("");
-    const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });
-    const payload = await response.json();
-    if (!response.ok) setMessage(payload.error ?? "Could not update member.");
-    else await loadMembers();
-    setBusy(false);
+    try {
+      const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not update member.");
+      await loadMembers();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update member."); }
+    finally { setBusy(false); }
   }
-
   async function moderatePhoto(id: string, status: string) {
-    const reason = window.prompt('Enter a moderation reason (required):');
+    const reason = window.prompt("Enter a moderation reason (required):");
     if (!reason?.trim()) return;
-    setBusy(true); setMessage('');
-    const response = await fetch('/api/admin/photos', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status, reason }) });
-    const payload = await response.json();
-    if (!response.ok) setMessage(payload.error ?? 'Could not moderate photo.');
-    else await loadPhotos();
-    setBusy(false);
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch("/api/admin/photos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status, reason }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not moderate photo.");
+      await loadPhotos();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not moderate photo."); }
+    finally { setBusy(false); }
   }
-
   async function signOut() {
     await client?.auth.signOut();
     setRole(null); setReports([]); setMembers([]); setPhotos([]); setMessage("Signed out.");
   }
 
-  return (
-    <main style={{ maxWidth: 900, margin: "52px auto", padding: 24, fontFamily: "Arial, sans-serif", color: "#30202a" }}>
-      <p style={{ color: "#9d426c", fontWeight: 800, letterSpacing: 4 }}>BEELOVED</p>
-      <h1 style={{ fontSize: 34 }}>Private Admin Console</h1>
-      {!client ? <section style={panel}><h2>Configuration required</h2><p>Set the separate BEELOVED Supabase URL and public anon key. The service-role key must remain server-side only.</p></section>
-      : !sessionReady ? <p>Checking secure session…</p>
-      : role ? <section style={panel}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <div><h2 style={{ marginBottom: 4 }}>Moderation queue</h2><p style={{ marginTop: 0 }}>Verified admin role: <strong>{role.role}</strong></p></div>
-            <button onClick={signOut} style={button}>Sign out</button>
+  const filteredMembers = members.filter(member => {
+    const q = search.toLowerCase();
+    const matchesSearch = !q || [member.display_name, member.city ?? "", member.id].some(value => value.toLowerCase().includes(q));
+    const matchesFilter = memberFilter === "all" || (memberFilter === "verified" && member.is_verified) || (memberFilter === "unverified" && !member.is_verified) || (memberFilter === "suspended" && member.is_suspended);
+    return matchesSearch && matchesFilter;
+  });
+  const filteredReports = reports.filter(report => {
+    const q = search.toLowerCase();
+    const matchesSearch = !q || [report.reason, report.details, report.reported_user_id, report.reporter_id].some(value => (value ?? "").toLowerCase().includes(q));
+    const matchesFilter = reportFilter === "all" || (reportFilter === "active" && !["resolved", "dismissed"].includes(report.status)) || report.status === reportFilter;
+    return matchesSearch && matchesFilter;
+  });
+  const pendingReports = reports.filter(report => !["resolved", "dismissed"].includes(report.status)).length;
+  const verifiedMembers = members.filter(member => member.is_verified).length;
+  const suspendedMembers = members.filter(member => member.is_suspended).length;
+
+  if (!client) return <main className="login-shell"><div className="login-card"><Brand/><h1>Admin setup required</h1><p>Add the BEELOVED Supabase URL and public key to this Vercel project. The service-role key must remain server-side only.</p></div></main>;
+  if (!sessionReady) return <main className="login-shell"><div className="login-card"><Brand/><p>Checking secure administrator session…</p></div></main>;
+  if (!role) return <main className="login-shell"><form className="login-card" onSubmit={signIn}><Brand/><span className="eyebrow">RESTRICTED ACCESS</span><h1>Welcome back.</h1><p className="muted">Sign in with an account provisioned in the BEELOVED administrator role list.</p><label>Email address</label><input value={email} onChange={e => setEmail(e.target.value)} type="email" autoComplete="username" required placeholder="admin@example.com"/><label>Password</label><input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required placeholder="Your password"/><button className="primary wide" disabled={busy}>{busy ? "Verifying access…" : "Sign in securely"} <span>→</span></button>{message && <p className="notice">{message}</p>}<p className="tiny">Protected BEELOVED operations · HTTPS only</p></form></main>;
+
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <Brand/>
+      <div className="workspace"><span className="workspace-dot"/> PRIVATE WORKSPACE <span className="workspace-chevron">⌄</span></div>
+      <div className="nav-label">WORKSPACE</div>
+      <nav>
+        {([{id:"overview",icon:"◫",label:"Overview"},{id:"members",icon:"♙",label:"Members",count:members.length},{id:"photos",icon:"▧",label:"Photo review",count:photos.length},{id:"reports",icon:"⚑",label:"Safety reports",count:pendingReports}] as {id:Section;icon:string;label:string;count?:number}[]).map(item=><button key={item.id} className={section===item.id?"nav-item active":"nav-item"} onClick={()=>{setSection(item.id);setSearch("");}}><span className="nav-icon">{item.icon}</span>{item.label}{item.count ? <span className="nav-count">{item.count}</span>:null}</button>)}
+      </nav>
+      <div className="sidebar-bottom"><div className="secure-box"><span>✦</span><div><strong>Safety first</strong><small>Every admin action is permission-checked and audited.</small></div></div><div className="admin-mini"><div className="avatar">{role.role.slice(0,1).toUpperCase()}</div><div className="admin-details"><strong>{role.role} account</strong><small>BEELOVED administrator</small></div><button className="signout-icon" onClick={signOut} title="Sign out">↗</button></div></div>
+    </aside>
+    <section className="main-area">
+      <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{section==="overview"?"Overview":section==="members"?"Members":section==="photos"?"Photo review":"Safety reports"}</strong></div><div className="top-actions"><span className="secure-pill"><i/> Secure session</span><button className="refresh" onClick={()=>void refreshAll()} disabled={loading}>↻ <span>{loading?"Refreshing":"Refresh"}</span></button><button className="signout-top" onClick={signOut}>Sign out</button></div></header>
+      <div className="content">
+        <div className="page-heading"><div><span className="eyebrow">BEELOVED OPERATIONS</span><h1>{section==="overview"?"Good day, Admin.":section==="members"?"Member accounts":section==="photos"?"Photo moderation":"Safety reports"}</h1><p>{section==="overview"?"A clear view of your community and its safety activity.":section==="members"?"Review member profiles and manage account status.":section==="photos"?"Review submitted profile photos before they appear to the community.":"Review member reports and record the outcome of each case."}</p></div><div className="date-chip"><span>✧</span> PRIVATE ADMIN CONSOLE</div></div>
+        {message && <div className="notice-banner" role="alert"><span>!</span>{message}<button onClick={()=>setMessage("")}>Dismiss</button></div>}
+        {section==="overview" && <>
+          <div className="stat-grid">
+            <Stat label="Total member profiles" value={members.length} hint="Profiles returned by admin API" icon="♙"/>
+            <Stat label="Pending photo reviews" value={photos.length} hint="Awaiting moderation" icon="▧" accent/>
+            <Stat label="Open safety reports" value={pendingReports} hint="Require review or resolution" icon="⚑" warn={pendingReports>0}/>
+            <Stat label="Verified members" value={verifiedMembers} hint={members.length?Math.round(verifiedMembers/members.length*100)+"% of loaded profiles":"No profiles loaded"} icon="✓"/>
           </div>
-          <button onClick={() => { void loadReports(); void loadMembers(); void loadPhotos(); }} disabled={busy} style={secondaryButton}>Refresh data</button>
-          <h2 style={{ marginTop: 28 }}>Member accounts</h2>
-          {members.length === 0 ? <p>No member profiles found.</p> : members.map(member => (
-            <article key={member.id} style={reportCard}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <strong>{member.display_name}{member.city ? ` · ${member.city}` : ""}</strong>
-                <span style={pill}>{member.is_suspended ? "Suspended" : member.is_verified ? "Verified" : "Unverified"}</span>
-              </div>
-              <small>{member.id}<br/>Profile complete: {member.onboarding_complete ? "Yes" : "No"}</small>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                {(role.role === "owner" || role.role === "moderator") && <button disabled={busy} onClick={() => void updateMember(member.id, member.is_suspended ? "unsuspend" : "suspend")} style={secondaryButton}>{member.is_suspended ? "Restore account" : "Suspend account"}</button>}
-                {role.role === "owner" && <button disabled={busy} onClick={() => void updateMember(member.id, member.is_verified ? "unverify" : "verify")} style={button}>{member.is_verified ? "Remove verification" : "Mark verified"}</button>}
-              </div>
-            </article>
-          ))}
-          <h2 style={{ marginTop: 32 }}>Profile photo review</h2>
-          {photos.length === 0 ? <p>No photos are waiting for review.</p> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(210px,1fr))", gap: 14 }}>
-            {photos.map(photo => <article key={photo.id} style={reportCard}>
-              <strong>{photo.display_name}</strong>
-              {photo.signed_url ? <img src={photo.signed_url} alt="Pending member profile" style={{ width: "100%", aspectRatio: "4 / 5", objectFit: "cover", borderRadius: 10, marginTop: 10 }} /> : <p>Preview unavailable</p>}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button disabled={busy} onClick={() => void moderatePhoto(photo.id, "approved")} style={button}>Approve</button>
-                <button disabled={busy} onClick={() => void moderatePhoto(photo.id, "rejected")} style={secondaryButton}>Reject</button>
-              </div>
-            </article>)}
-          </div>}
-          <h2 style={{ marginTop: 32 }}>Safety reports</h2>
-          {reports.length === 0 ? <p>No reports found, or the queue has not loaded yet.</p> : reports.map(report => (
-            <article key={report.id} style={reportCard}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <strong>{report.reason}</strong><span style={pill}>{report.status}</span>
-              </div>
-              <p>{report.details || "No additional details supplied."}</p>
-              <small>Reported account: {report.reported_user_id}<br/>Submitted: {new Date(report.created_at).toLocaleString()}</small>
-              {(role.role === "owner" || role.role === "moderator") && report.status !== "resolved" && report.status !== "dismissed" &&
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
-                  <button disabled={busy} onClick={() => void updateReport(report.id, "reviewing")} style={secondaryButton}>Mark reviewing</button>
-                  <button disabled={busy} onClick={() => void updateReport(report.id, "resolved")} style={button}>Resolve</button>
-                  <button disabled={busy} onClick={() => void updateReport(report.id, "dismissed")} style={secondaryButton}>Dismiss</button>
-                </div>}
-            </article>
-          ))}
-          <p style={{ fontSize: 12, color: "#74636c", marginTop: 24 }}>All moderation updates are sent through server-side role checks and recorded in the audit log.</p>
-        </section>
-      : <section style={panel}>
-          <h2>Administrator sign in</h2>
-          <p>Only accounts provisioned in the BEELOVED admin_roles table can enter. Ordinary member accounts are denied.</p>
-          <form onSubmit={signIn}>
-            <label style={label}>Email</label>
-            <input value={email} onChange={e => setEmail(e.target.value)} type="email" autoComplete="username" required style={input}/>
-            <label style={label}>Password</label>
-            <input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="current-password" required style={input}/>
-            <button disabled={busy} type="submit" style={button}>{busy ? "Checking…" : "Sign in"}</button>
-          </form>
+          <div className="overview-grid">
+            <section className="surface"><div className="section-head"><div><span className="eyebrow">PRIORITY QUEUE</span><h2>Needs your attention</h2></div><span className="live-dot">LIVE DATA</span></div>
+              <QueueRow icon="▧" title="Profile photo review" description="Check new photos for authenticity and policy compliance." count={photos.length} onClick={()=>setSection("photos")}/>
+              <QueueRow icon="⚑" title="Safety reports" description="Investigate reports and document the outcome." count={pendingReports} onClick={()=>setSection("reports")}/>
+              <QueueRow icon="♙" title="Member accounts" description="Review verification and account status." count={members.length} onClick={()=>setSection("members")}/>
+            </section>
+            <section className="surface"><span className="eyebrow">COMMUNITY HEALTH</span><h2>Account snapshot</h2><div className="health-row"><span>Verified profiles</span><strong>{verifiedMembers}</strong></div><div className="meter"><i style={{width:members.length?Math.min(100,verifiedMembers/members.length*100)+"%":"0%"}}/></div><div className="health-row"><span>Suspended accounts</span><strong>{suspendedMembers}</strong></div><div className="health-note">Counts reflect the latest records returned by the admin API (up to 100 members).</div></section>
+          </div>
+          <section className="surface recent"><div className="section-head"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent safety reports</h2></div><button className="text-link" onClick={()=>setSection("reports")}>View all →</button></div>
+            {reports.slice(0,4).length===0?<Empty title="No reports found" detail="New member reports will appear here when submitted."/>:reports.slice(0,4).map(report=><div className="recent-row" key={report.id}><div className="report-symbol">⚑</div><div className="recent-copy"><strong>{report.reason}</strong><small>{report.details||"No additional details"} · {new Date(report.created_at).toLocaleDateString()}</small></div><Status value={report.status}/></div>)}
+          </section>
+        </>}
+        {section==="members" && <section className="surface"><div className="section-head"><div><span className="eyebrow">COMMUNITY DIRECTORY</span><h2>All member profiles</h2><p className="muted">Showing up to 100 most recently created profiles.</p></div><span className="total-chip">{filteredMembers.length} results</span></div><div className="toolbar"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, city or member ID…"/><select value={memberFilter} onChange={e=>setMemberFilter(e.target.value)}><option value="all">All members</option><option value="verified">Verified</option><option value="unverified">Not verified</option><option value="suspended">Suspended</option></select></div>
+          {filteredMembers.length===0?<Empty title="No matching members" detail="Try another search or filter."/>:filteredMembers.map(member=><article className="member-row" key={member.id}><div className="member-avatar">{member.display_name.slice(0,1).toUpperCase()}</div><div className="member-main"><strong>{member.display_name}</strong><small>{member.city||"Location not provided"} · Joined {member.created_at?new Date(member.created_at).toLocaleDateString():"date unavailable"}</small><small className="member-id">{member.id}</small></div><div className="member-status"><Status value={member.is_suspended?"suspended":member.is_verified?"verified":"unverified"}/><small>{member.onboarding_complete?"Profile complete":"Onboarding incomplete"}</small></div><div className="row-actions">{(role.role==="owner"||role.role==="moderator")&&<button className="outline small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_suspended?"unsuspend":"suspend")}>{member.is_suspended?"Restore":"Suspend"}</button>}{role.role==="owner"&&<button className="soft small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_verified?"unverify":"verify")}>{member.is_verified?"Remove badge":"Verify"}</button>}</div></article>)}
         </section>}
-      {message && <p role="alert" style={{ color: "#9a2944" }}>{message}</p>}
-      <p style={{ fontSize: 12, color: "#74636c", marginTop: 28 }}>BEELOVED admin is independent from SOLIN GREEN. Keep deployment access restricted and use HTTPS.</p>
-    </main>
-  );
+        {section==="photos" && <section className="surface"><div className="section-head"><div><span className="eyebrow">MEMBER GENERATED CONTENT</span><h2>Pending photo review</h2><p className="muted">Approve only images that meet BEELOVED community standards.</p></div><span className="total-chip">{photos.length} pending</span></div>
+          {photos.length===0?<Empty title="You're all caught up" detail="There are no profile photos waiting for review."/>:<div className="photo-grid">{photos.map(photo=><article className="photo-card" key={photo.id}>{photo.signed_url?<img src={photo.signed_url} alt="Private pending profile photo"/>:<div className="photo-missing">Preview unavailable</div>}<div className="photo-info"><strong>{photo.display_name}</strong><small>Position {photo.position+1} · {photo.created_at?new Date(photo.created_at).toLocaleDateString():"Recently submitted"}</small><div className="photo-actions"><button className="primary" disabled={busy} onClick={()=>void moderatePhoto(photo.id,"approved")}>✓ Approve</button><button className="outline" disabled={busy} onClick={()=>void moderatePhoto(photo.id,"rejected")}>Reject</button></div></div></article>)}</div>}
+        </section>}
+        {section==="reports" && <section className="surface"><div className="section-head"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Member safety reports</h2><p className="muted">Handle each report consistently and record the correct outcome.</p></div><span className="total-chip">{pendingReports} active</span></div><div className="toolbar"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search reason, details or member ID…"/><select value={reportFilter} onChange={e=>setReportFilter(e.target.value)}><option value="active">Active reports</option><option value="all">All reports</option><option value="reviewing">Reviewing</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div>
+          {filteredReports.length===0?<Empty title="No reports in this view" detail="There are no matching safety reports."/>:filteredReports.map(report=><article className="safety-card" key={report.id}><div className="safety-top"><div><span className="eyebrow">REPORTED ISSUE</span><h3>{report.reason}</h3></div><Status value={report.status}/></div><p>{report.details||"No additional details supplied."}</p><div className="safety-meta"><span>Reported account <strong>{report.reported_user_id}</strong></span><span>Received {new Date(report.created_at).toLocaleString()}</span></div>{(role.role==="owner"||role.role==="moderator")&&!["resolved","dismissed"].includes(report.status)&&<div className="row-actions"><button className="outline small" disabled={busy} onClick={()=>void updateReport(report.id,"reviewing")}>Mark reviewing</button><button className="primary small" disabled={busy} onClick={()=>void updateReport(report.id,"resolved")}>Resolve report</button><button className="soft small" disabled={busy} onClick={()=>void updateReport(report.id,"dismissed")}>Dismiss</button></div>}</article>)}
+        </section>}
+        <footer className="footer"><span>♥ BEELOVED · Built around trust and genuine connection.</span><span>Admin role: <strong>{role.role}</strong> · Secure server-side checks enabled</span></footer>
+      </div>
+    </section>
+  </main>;
 }
 
-const panel: React.CSSProperties = { background: "white", border: "1px solid #eadde3", borderRadius: 18, padding: 24, marginTop: 24 };
-const label: React.CSSProperties = { display: "block", marginTop: 14, marginBottom: 6, fontWeight: 700 };
-const input: React.CSSProperties = { boxSizing: "border-box", width: "100%", padding: 12, border: "1px solid #d8cbd1", borderRadius: 8 };
-const button: React.CSSProperties = { marginTop: 12, padding: "11px 16px", border: 0, borderRadius: 9, background: "#8b315b", color: "white", fontWeight: 700, cursor: "pointer" };
-const secondaryButton: React.CSSProperties = { marginTop: 12, padding: "10px 14px", border: "1px solid #d8cbd1", borderRadius: 9, background: "white", color: "#54213d", cursor: "pointer" };
-const reportCard: React.CSSProperties = { border: "1px solid #eadde3", borderRadius: 12, padding: 16, marginTop: 14 };
-const pill: React.CSSProperties = { borderRadius: 99, background: "#f4e8ee", padding: "4px 10px", fontSize: 12 };
+function Brand(){return <div className="brand"><span className="brand-mark">b</span><span>BEELOVED<small>ADMIN STUDIO</small></span></div>}
+function Stat({label,value,hint,icon,accent,warn}:{label:string;value:number;hint:string;icon:string;accent?:boolean;warn?:boolean}){return <article className="stat-card"><div className={"stat-icon "+(accent?"pink":warn?"amber":"")}>{icon}</div><span className="stat-label">{label}</span><strong className="stat-value">{value.toLocaleString()}</strong><small>{hint}</small></article>}
+function QueueRow({icon,title,description,count,onClick}:{icon:string;title:string;description:string;count:number;onClick:()=>void}){return <button className="queue-row" onClick={onClick}><span className="queue-icon">{icon}</span><span className="queue-copy"><strong>{title}</strong><small>{description}</small></span><span className="queue-count">{count}</span><span className="queue-arrow">→</span></button>}
+function Status({value}:{value:string}){const tone=value==="verified"||value==="approved"||value==="resolved"?"green":value==="suspended"||value==="rejected"||value==="open"?"red":value==="reviewing"?"amber":"neutral";return <span className={"status "+tone}>{value.replaceAll("_"," ")}</span>}
+function Empty({title,detail}:{title:string;detail:string}){return <div className="empty-state"><span>✧</span><strong>{title}</strong><p>{detail}</p></div>}
