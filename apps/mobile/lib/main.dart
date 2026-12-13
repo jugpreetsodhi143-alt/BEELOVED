@@ -659,6 +659,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             clipBehavior: Clip.antiAlias,
             margin: const EdgeInsets.only(bottom: 16),
             child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (p['photo_url'] is String) ...[
+                ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(p['photo_url'] as String, width: double.infinity, height: 260, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(height: 120, alignment: Alignment.center, color: const Color(0xFFF4E2EA), child: const Icon(Icons.person, size: 48)))),
+                const SizedBox(height: 14),
+              ],
               Row(children: [
                 CircleAvatar(
                   radius: 28,
