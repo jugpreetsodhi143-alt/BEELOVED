@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "BEELOVED Admin",
-  description: "Private BEELOVED operations console",
+  title: "BEELOVED Admin Studio",
+  description: "Private BEELOVED operations, member safety and moderation console",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body style={{ margin: 0, fontFamily: "Arial, sans-serif", background: "#fff9f7", color: "#30202a" }}>{children}</body></html>;
+  return <html lang="en"><body>{children}</body></html>;
 }
