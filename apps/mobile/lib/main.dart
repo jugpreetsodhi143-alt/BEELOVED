@@ -431,7 +431,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           final pending = rows.where((photo) => photo['moderation_status'] == 'pending').length;
           final rejected = rows.where((photo) => photo['moderation_status'] == 'rejected').length;
           return Card(child: ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Profile photos'),
-            subtitle: Text('\u005c${rows.where((photo) => photo['moderation_status'] == 'approved').length} approved · $pending pending · $rejected rejected')));
+            subtitle: Text('${rows.where((photo) => photo['moderation_status'] == 'approved').length} approved · $pending pending · $rejected rejected')));
         }),
         Text('About me', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
