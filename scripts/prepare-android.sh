@@ -38,8 +38,9 @@ if 'android:host="login-callback"' not in content:
     content = content[:match.end()] + intent_filter + content[match.end():]
 manifest.write_text(content)
 
-# Current AndroidX and Flutter plugins require compileSdk 36 or newer.
-# Keep targetSdk/minSdk unchanged; compileSdk only controls compile-time APIs.
+# The app and Flutter's Android plugin modules must all compile against
+# the same modern Android API level. Setting only the app module leaves
+# plugins such as geocoding_android at their default compileSdk 33.
 app_gradle = Path("android/app/build.gradle.kts")
 if app_gradle.exists():
     gradle_content = app_gradle.read_text()
@@ -50,4 +51,28 @@ if app_gradle.exists():
     app_gradle.write_text(gradle_content)
 else:
     raise SystemExit("Generated Android app Gradle file was not found")
+
+root_gradle = Path("android/build.gradle.kts")
+if not root_gradle.exists():
+    raise SystemExit("Generated Android root Gradle file was not found")
+
+root_content = root_gradle.read_text()
+plugin_compile_sdk = """
+// Align all Android library plugins with the app's compile SDK.
+subprojects {
+    afterEvaluate {
+        val androidExtension = extensions.findByName("android")
+        if (androidExtension != null) {
+            val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull { method ->
+                method.name == "setCompileSdkVersion" &&
+                method.parameterCount == 1 &&
+                method.parameterTypes[0] == Integer.TYPE
+            }
+            compileSdkSetter?.invoke(androidExtension, 36)
+        }
+    }
+}
+"""
+if "Align all Android library plugins with the app's compile SDK." not in root_content:
+    root_gradle.write_text(root_content.rstrip() + "\n\n" + plugin_compile_sdk)
 PY
