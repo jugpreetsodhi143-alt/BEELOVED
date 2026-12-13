@@ -121,6 +121,24 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         if (result.session == null && mounted) {
           setState(() => notice = 'Check your email to confirm your account, then sign in.');
+          await showDialog<void>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Welcome to BEELOVED'),
+              content: const Text(
+                'After you complete your profile and upload a photo, our team will review it. '
+                'Verification may take a few days. Please be patient. '
+                'You can use limited features, including chats with existing mutual matches, while you wait.',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Got it'),
+                ),
+              ],
+            ),
+          );
         }
       } else {
         await auth.signInWithPassword(email: email.text.trim(), password: password.text);
@@ -252,7 +270,34 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'onboarding_complete': true,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       }).eq('id', user.id);
-      if (mounted) Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const AuthGate()), (route) => false);
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Photo submitted for review'),
+            content: const Text(
+              'IT MAY TAKE A FEW DAYS TO VERIFY YOUR PROFILE PHOTO.\n\n'
+              'PLEASE BE PATIENT — THANK YOU!\n\n'
+              'While we review your photo, you can use limited features and chat with existing mutual matches. '
+              'New profile discovery and likes will unlock after approval.',
+              style: TextStyle(fontWeight: FontWeight.w800, height: 1.4),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Continue'),
+              ),
+            ],
+          ),
+        );
+        if (mounted) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const AuthGate()),
+            (route) => false,
+          );
+        }
+      }
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -425,10 +470,55 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     body: loading ? const Center(child: CircularProgressIndicator()) : error != null
       ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
           mainAxisSize: MainAxisSize.min, children: [
-            Text(error!, textAlign: TextAlign.center),
-            if (error!.contains('rejected')) ...[
+            if (error!.contains('being reviewed')) ...[
+              const Icon(Icons.hourglass_top_rounded, size: 48, color: Color(0xFF9D426C)),
               const SizedBox(height: 16),
-              FilledButton.icon(onPressed: addReplacementPhoto, icon: const Icon(Icons.add_a_photo), label: const Text('Submit a new photo')),
+              const Text(
+                'YOUR PROFILE PHOTO IS UNDER REVIEW',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'IT MAY TAKE A FEW DAYS TO VERIFY YOUR PROFILE PHOTO. PLEASE BE PATIENT. '
+                'Thank you for understanding!',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w700, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'LIMITED ACCESS IS AVAILABLE WHILE YOU WAIT. You can view your existing mutual matches and continue those chats. '
+                'New discovery and likes will unlock after your photo is approved.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MatchesScreen()),
+                ),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Open matches & chats'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: load,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Check review status'),
+              ),
+            ] else ...[
+              Text(error!, textAlign: TextAlign.center),
+              if (error!.contains('rejected')) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(onPressed: addReplacementPhoto, icon: const Icon(Icons.add_a_photo), label: const Text('Submit a new photo')),
+              ],
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MatchesScreen()),
+                ),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Open matches & chats'),
+              ),
             ],
           ],
         )))
