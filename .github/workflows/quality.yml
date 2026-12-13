@@ -25,6 +25,42 @@ jobs:
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
+      - name: Set Android plugin compile SDK
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          if not cache.exists():
+              raise SystemExit("Pub cache was not found")
+
+          patched = []
+          patterns = [
+              (re.compile(r"(?m)^(\\s*compileSdkVersion\\s+)(?:flutter\\.compileSdkVersion|\\d+)(\\s*(?://.*)?)$"),
+               r"\\g<1>36\\g<2>"),
+              (re.compile(r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*(?://.*)?)$"),
+               r"\\g<1>36\\g<2>"),
+          ]
+
+          for gradle_file in cache.glob("*/android/build.gradle*"):
+              if not gradle_file.is_file():
+                  continue
+              original = gradle_file.read_text()
+              updated = original
+              for pattern, replacement in patterns:
+                  updated = pattern.sub(replacement, updated)
+              if updated != original:
+                  gradle_file.write_text(updated)
+                  patched.append(str(gradle_file))
+
+          if not patched:
+              raise SystemExit("No plugin compileSdk declarations were found to patch")
+          print("Patched Android plugin compileSdk to 36:")
+          print("\\n".join(patched))
+          PY
       - name: Analyze
         working-directory: apps/mobile
         run: flutter analyze
