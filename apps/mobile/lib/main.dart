@@ -192,6 +192,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   final bio = TextEditingController();
   final city = TextEditingController();
   DateTime? birthDate;
+  String? gender;
   List<XFile> selectedPhotos = [];
   bool saving = false;
   String? error;
@@ -211,7 +212,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   }
 
   Future<void> save() async {
-    if (name.text.trim().isEmpty || birthDate == null) {
+    if (name.text.trim().isEmpty || birthDate == null || gender == null) {
       setState(() => error = 'Enter a display name and date of birth.');
       return;
     }
@@ -240,6 +241,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'id': user.id,
         'display_name': name.text.trim(),
         'birth_date': birthDate!.toIso8601String().split('T').first,
+        'gender': gender,
         'bio': bio.text.trim(),
         'city': city.text.trim().isEmpty ? null : city.text.trim(),
         'latitude': locationPosition.latitude,
@@ -318,6 +320,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       TextField(controller: name, maxLength: 60, decoration: const InputDecoration(labelText: 'Display name')),
       const SizedBox(height: 12),
       OutlinedButton.icon(onPressed: chooseBirthDate, icon: const Icon(Icons.calendar_month), label: Text(birthDate == null ? 'Date of birth (18+)' : 'Date of birth: ${birthDate!.day}/${birthDate!.month}/${birthDate!.year}')),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(value: gender, decoration: const InputDecoration(labelText: 'Gender'), items: const [DropdownMenuItem(value: 'woman', child: Text('Woman')), DropdownMenuItem(value: 'man', child: Text('Man')), DropdownMenuItem(value: 'non_binary', child: Text('Non-binary')), DropdownMenuItem(value: 'prefer_not_to_say', child: Text('Prefer not to say'))], onChanged: (value) => setState(() => gender = value)),
       const SizedBox(height: 12),
       TextField(controller: city, maxLength: 80, decoration: const InputDecoration(labelText: 'City or area (optional)')),
       const SizedBox(height: 12),
