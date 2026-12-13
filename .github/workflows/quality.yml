@@ -39,10 +39,10 @@ jobs:
 
           patched = []
           patterns = [
-              (re.compile(r"(?m)^(\\s*compileSdkVersion\\s+)(?:flutter\\.compileSdkVersion|\\d+)(\\s*(?://.*)?)$"),
-               r"\\g<1>36\\g<2>"),
-              (re.compile(r"(?m)^(\\s*compileSdk\\s*=\\s*)(?:flutter\\.compileSdkVersion|\\d+)(\\s*(?://.*)?)$"),
-               r"\\g<1>36\\g<2>"),
+              (re.compile(r"(?m)^(\s*compileSdkVersion\s+)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$"),
+               r"\g<1>36\g<2>"),
+              (re.compile(r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$"),
+               r"\g<1>36\g<2>"),
           ]
 
           for gradle_file in cache.glob("*/android/build.gradle*"):
@@ -59,7 +59,7 @@ jobs:
           if not patched:
               raise SystemExit("No plugin compileSdk declarations were found to patch")
           print("Patched Android plugin compileSdk to 36:")
-          print("\\n".join(patched))
+          print("\n".join(patched))
           PY
       - name: Analyze
         working-directory: apps/mobile
