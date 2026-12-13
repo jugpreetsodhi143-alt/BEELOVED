@@ -437,11 +437,74 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Text((p['bio'] ?? '').toString().isEmpty ? 'Add a little about yourself to help others get to know you.' : p['bio'].toString()))),
         Card(child: ListTile(leading: const Icon(Icons.person_outline), title: const Text('Gender'), subtitle: Text((p['gender'] ?? 'Not provided').toString().replaceAll('_', ' ')))),
+        Card(child: ListTile(
+          leading: const Icon(Icons.workspace_premium, color: Color(0xFF8B315B)),
+          title: const Text('Membership plans'),
+          subtitle: const Text('Compare Free, Plus and Premium'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MembershipPlansScreen())),
+        )),
         Card(child: const ListTile(leading: Icon(Icons.location_on_outlined), title: Text('Location privacy'), subtitle: Text('Your precise location is private and is not shown to other members.'))),
         const SizedBox(height: 8),
         OutlinedButton.icon(onPressed: () => setState(refreshData), icon: const Icon(Icons.refresh), label: const Text('Refresh profile')),
       ]);
     }),
+  );
+}
+
+
+class MembershipPlansScreen extends StatelessWidget {
+  const MembershipPlansScreen({super.key});
+
+  Widget planCard(BuildContext context, {required String name, required String price, required String period, required List<String> features, required bool highlighted, required String action, required bool enabled}) {
+    final accent = highlighted ? const Color(0xFF8B315B) : Theme.of(context).colorScheme.primary;
+    return Card(
+      elevation: highlighted ? 4 : 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: highlighted ? accent : Colors.black12, width: highlighted ? 2 : 1)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (highlighted) const Chip(label: Text('POPULAR CHOICE')),
+          Text(name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: accent)),
+          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(price, style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+            const SizedBox(width: 6), Padding(padding: const EdgeInsets.only(bottom: 5), child: Text(period)),
+          ]),
+          const Divider(height: 26),
+          ...features.map((feature) => Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.check_circle, color: Color(0xFF39845A), size: 19), const SizedBox(width: 9), Expanded(child: Text(feature)),
+          ]))),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: OutlinedButton(
+            onPressed: enabled ? () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Free plan selected. Paid upgrades are not activated yet.'))) : null,
+            child: Text(action),
+          )),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Choose your BEELOVED plan')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Find the experience that feels right for you.', style: TextStyle(fontSize: 16)),
+      const SizedBox(height: 16),
+      planCard(context, name: 'Free', price: '₹0', period: 'forever',
+        features: const ['Create your profile with up to 4 photos', 'Up to 10 likes per day', 'Basic discovery and compatibility', 'Unlimited messaging after a mutual match', 'Safety, blocking, reporting and privacy tools always free'],
+        highlighted: false, action: 'Continue with Free', enabled: true),
+      const SizedBox(height: 14),
+      planCard(context, name: 'Plus', price: '₹199', period: '/ month',
+        features: const ['Up to 50 likes per day', 'See who liked you', 'Advanced discovery filters', '5 boosts per month', 'Undo skipped profiles', 'More profile photos'],
+        highlighted: true, action: 'Paid upgrade not available yet', enabled: false),
+      const SizedBox(height: 14),
+      planCard(context, name: 'Premium', price: '₹399', period: '/ month',
+        features: const ['Everything in Plus', 'Unlimited likes with anti-spam limits', '10 boosts per month', 'Priority discovery', 'Incognito mode', 'Travel mode and advanced insights'],
+        highlighted: false, action: 'Paid upgrade not available yet', enabled: false),
+      const SizedBox(height: 12),
+      const Text('Prices shown are proposed plan prices. Paid subscriptions and payment processing are not enabled yet. No payment will be taken from this screen.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+    ]),
   );
 }
 
