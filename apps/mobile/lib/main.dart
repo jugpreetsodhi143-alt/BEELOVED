@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -372,11 +373,42 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   late Future<Map<String, dynamic>?> profile;
   late Future<List<Map<String, dynamic>>> photos;
   @override
-  void initState() { super.initState(); refreshData(); }
+  void initState() { super.initState(); refreshData(); Future<void>.microtask(updateCurrentLocation); }
   void refreshData() { profile = loadProfile(); photos = loadPhotos(); }
+  Future<void> updateCurrentLocation() async {
+    try {
+      final client = Supabase.instance.client;
+      final userId = client.auth.currentUser!.id;
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) return;
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 15)),
+      );
+      String? city;
+      String? countryCode;
+      try {
+        final placemarks = await placemarkFromCoordinates(position.latitude, position.longitude);
+        if (placemarks.isNotEmpty) {
+          final place = placemarks.first;
+          city = (place.locality?.trim().isNotEmpty == true ? place.locality : place.subAdministrativeArea)?.trim();
+          countryCode = place.isoCountryCode?.trim();
+        }
+      } catch (_) {}
+      final updates = <String, dynamic>{
+        'latitude': position.latitude, 'longitude': position.longitude,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+      if (city != null && city.isNotEmpty) updates['city'] = city;
+      if (countryCode != null && countryCode.isNotEmpty) updates['country_code'] = countryCode;
+      await client.from('profiles').update(updates).eq('id', userId);
+      if (mounted) setState(refreshData);
+    } catch (_) {}
+  }
   Future<Map<String, dynamic>?> loadProfile() async {
     final client = Supabase.instance.client;
-    return client.from('profiles').select('display_name,bio,city,birth_date,gender,is_verified').eq('id', client.auth.currentUser!.id).maybeSingle();
+    return client.from('profiles').select('display_name,bio,city,birth_date,gender,is_verified,created_at,name_last_changed_at,location_updated_at').eq('id', client.auth.currentUser!.id).maybeSingle();
   }
   Future<List<Map<String, dynamic>>> loadPhotos() async {
     final client = Supabase.instance.client;
@@ -426,6 +458,15 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.verified_user_outlined, color: Colors.white, size: 17), const SizedBox(width: 6), Text(p['is_verified'] == true ? 'Verified member' : 'Photo review status managed by BEELOVED', style: const TextStyle(color: Colors.white, fontSize: 12))]),
         ])),
         const SizedBox(height: 16),
+        Card(child: ListTile(
+          leading: const Icon(Icons.edit_outlined), title: const Text('Edit profile'),
+          subtitle: const Text('Update your bio and change your name when eligible. Gender is fixed after registration.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => EditMemberProfileScreen(profile: p)));
+            if (mounted) setState(refreshData);
+          },
+        )),
         FutureBuilder<List<Map<String, dynamic>>>(future: photos, builder: (context, photoSnapshot) {
           final rows = photoSnapshot.data ?? [];
           final pending = rows.where((photo) => photo['moderation_status'] == 'pending').length;
@@ -508,18 +549,76 @@ class MembershipPlansScreen extends StatelessWidget {
   );
 }
 
-class CustomerNotificationsScreen extends StatelessWidget {
+class CustomerNotificationsScreen extends StatefulWidget {
   const CustomerNotificationsScreen({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Notifications')),
-    body: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Container(width: 88, height: 88, decoration: BoxDecoration(color: const Color(0xFFF4E2EA), borderRadius: BorderRadius.circular(28)), child: const Icon(Icons.notifications_none_rounded, size: 46, color: Color(0xFF8B315B))),
-      const SizedBox(height: 20),
-      Text('You’re all caught up', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+  State<CustomerNotificationsScreen> createState() => _CustomerNotificationsScreenState();
+}
+class _CustomerNotificationsScreenState extends State<CustomerNotificationsScreen> {
+  late Future<List<Map<String, dynamic>>> notifications;
+  @override void initState() { super.initState(); load(); }
+  void load() { notifications = Supabase.instance.client.from('member_notifications').select('id,title,body,created_at,read_at').eq('user_id', Supabase.instance.client.auth.currentUser!.id).order('created_at', ascending: false).limit(100); }
+  Future<void> markRead(Map<String, dynamic> item) async {
+    if (item['read_at'] != null) return;
+    await Supabase.instance.client.from('member_notifications').update({'read_at': DateTime.now().toUtc().toIso8601String()}).eq('id', item['id']);
+    if (mounted) setState(load);
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Notifications'), actions: [IconButton(onPressed: () => setState(load), icon: const Icon(Icons.refresh))]),
+    body: FutureBuilder<List<Map<String, dynamic>>>(future: notifications, builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+      if (snapshot.hasError) return const Center(child: Text('Could not load notifications. Please refresh.'));
+      final items = snapshot.data ?? [];
+      if (items.isEmpty) return const Center(child: Padding(padding: EdgeInsets.all(28), child: Text('You’re all caught up. Important messages from BEELOVED will appear here.', textAlign: TextAlign.center)));
+      return ListView.builder(itemCount: items.length, itemBuilder: (context, index) {
+        final item = items[index]; final read = item['read_at'] != null;
+        return Card(margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6), child: ListTile(
+          leading: Icon(read ? Icons.notifications_none : Icons.notifications_active, color: const Color(0xFF8B315B)),
+          title: Text(item['title'].toString(), style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.w800)),
+          subtitle: Text('${item['body']}\n${DateTime.parse(item['created_at'].toString()).toLocal()}'),
+          isThreeLine: true, onTap: () => markRead(item), trailing: read ? null : const Icon(Icons.circle, size: 9, color: Color(0xFF8B315B)),
+        ));
+      });
+    }),
+  );
+}
+
+class EditMemberProfileScreen extends StatefulWidget {
+  const EditMemberProfileScreen({super.key, required this.profile});
+  final Map<String, dynamic> profile;
+  @override State<EditMemberProfileScreen> createState() => _EditMemberProfileScreenState();
+}
+class _EditMemberProfileScreenState extends State<EditMemberProfileScreen> {
+  late final TextEditingController name; late final TextEditingController bio;
+  bool saving = false; String? error;
+  @override void initState() { super.initState(); name = TextEditingController(text: (widget.profile['display_name'] ?? '').toString()); bio = TextEditingController(text: (widget.profile['bio'] ?? '').toString()); }
+  @override void dispose() { name.dispose(); bio.dispose(); super.dispose(); }
+  DateTime? get nameChangeDate { final raw = widget.profile['name_last_changed_at'] ?? widget.profile['created_at']; return raw == null ? null : DateTime.tryParse(raw.toString())?.toLocal().add(const Duration(days: 45)); }
+  bool get canChangeName => nameChangeDate == null || !DateTime.now().isBefore(nameChangeDate!);
+  Future<void> save() async {
+    setState(() { saving = true; error = null; });
+    try {
+      final updates = <String, dynamic>{'bio': bio.text.trim(), 'updated_at': DateTime.now().toUtc().toIso8601String()};
+      if (canChangeName) { if (name.text.trim().isEmpty) throw Exception('Name cannot be empty.'); updates['display_name'] = name.text.trim(); }
+      await Supabase.instance.client.from('profiles').update(updates).eq('id', Supabase.instance.client.auth.currentUser!.id);
+      if (mounted) Navigator.pop(context);
+    } catch (e) { if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', '')); }
+    finally { if (mounted) setState(() => saving = false); }
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Edit profile')),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      TextField(controller: name, maxLength: 60, enabled: canChangeName, decoration: const InputDecoration(labelText: 'Display name')),
       const SizedBox(height: 8),
-      const Text('Important updates and activity alerts will appear here. Notification delivery will be enabled when the notifications service is connected.', textAlign: TextAlign.center),
-    ]))),
+      Text(canChangeName ? 'You can change your name now. After saving, it will be locked for 45 days.' : 'Name locked until ${nameChangeDate!.day}/${nameChangeDate!.month}/${nameChangeDate!.year}. You can change it after 45 days.', style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: 16),
+      const ListTile(leading: Icon(Icons.lock_outline), title: Text('Gender'), subtitle: Text('Gender is fixed after registration and cannot be changed.')),
+      const ListTile(leading: Icon(Icons.my_location), title: Text('Location'), subtitle: Text('Location is refreshed automatically from your phone GPS. It cannot be edited manually.')),
+      const SizedBox(height: 12),
+      TextField(controller: bio, maxLength: 500, maxLines: 4, decoration: const InputDecoration(labelText: 'About you')),
+      if (error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(error!, style: const TextStyle(color: Colors.red))),
+      const SizedBox(height: 18), FilledButton(onPressed: saving ? null : save, child: Text(saving ? 'Saving…' : 'Save changes')),
+    ]),
   );
 }
 class DiscoveryScreen extends StatefulWidget {
