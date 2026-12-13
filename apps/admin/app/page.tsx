@@ -27,6 +27,8 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [memberFilter, setMemberFilter] = useState("all");
   const [reportFilter, setReportFilter] = useState("active");
+  const [reasonDialog, setReasonDialog] = useState<{kind:"member"|"photo";id:string;action:string;title:string}|null>(null);
+  const [actionReason, setActionReason] = useState("");
 
   async function verifyAdmin() {
     if (!client) { setSessionReady(true); return; }
@@ -89,28 +91,28 @@ export default function Home() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update report."); }
     finally { setBusy(false); }
   }
-  async function updateMember(userId: string, action: string) {
-    const reason = window.prompt("Enter the reason for this account action (required):");
-    if (!reason?.trim()) return;
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, action, reason }) });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not update member.");
-      await loadMembers();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update member."); }
-    finally { setBusy(false); }
+  function updateMember(userId: string, action: string) {
+    setActionReason("");
+    setReasonDialog({kind:"member",id:userId,action,title:action==="suspend"?"Suspend member account":action==="unsuspend"?"Restore member account":action==="verify"?"Verify member":"Remove verification"});
   }
   async function moderatePhoto(id: string, status: string) {
-    const reason = window.prompt("Enter a moderation reason (required):");
-    if (!reason?.trim()) return;
+    setActionReason("");
+    setReasonDialog({kind:"photo",id,action:status,title:status==="approved"?"Approve profile photo":"Reject profile photo"});
+  }
+  async function confirmReasonAction() {
+    const pending = reasonDialog;
+    const reason = actionReason.trim();
+    if (!pending || reason.length < 3) { setMessage("Please enter a reason of at least 3 characters."); return; }
     setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/admin/photos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status, reason }) });
+      const response = pending.kind === "member"
+        ? await fetch("/api/admin/members", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: pending.id, action: pending.action, reason }) })
+        : await fetch("/api/admin/photos", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pending.id, status: pending.action, reason }) });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not moderate photo.");
-      await loadPhotos();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not moderate photo."); }
+      if (!response.ok) throw new Error(payload.error ?? "Could not update member.");
+      if (pending.kind === "member") await loadMembers(); else await loadPhotos();
+      setReasonDialog(null); setActionReason("");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not complete this action."); }
     finally { setBusy(false); }
   }
   async function signOut() {
@@ -181,6 +183,17 @@ export default function Home() {
         {section==="reports" && <section className="surface"><div className="section-head"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Member safety reports</h2><p className="muted">Handle each report consistently and record the correct outcome.</p></div><span className="total-chip">{pendingReports} active</span></div><div className="toolbar"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search reason, details or member ID…"/><select value={reportFilter} onChange={e=>setReportFilter(e.target.value)}><option value="active">Active reports</option><option value="all">All reports</option><option value="reviewing">Reviewing</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div>
           {filteredReports.length===0?<Empty title="No reports in this view" detail="There are no matching safety reports."/>:filteredReports.map(report=><article className="safety-card" key={report.id}><div className="safety-top"><div><span className="eyebrow">REPORTED ISSUE</span><h3>{report.reason}</h3></div><Status value={report.status}/></div><p>{report.details||"No additional details supplied."}</p><div className="safety-meta"><span>Reported account <strong>{report.reported_user_id}</strong></span><span>Received {new Date(report.created_at).toLocaleString()}</span></div>{(role.role==="owner"||role.role==="moderator")&&!["resolved","dismissed"].includes(report.status)&&<div className="row-actions"><button className="outline small" disabled={busy} onClick={()=>void updateReport(report.id,"reviewing")}>Mark reviewing</button><button className="primary small" disabled={busy} onClick={()=>void updateReport(report.id,"resolved")}>Resolve report</button><button className="soft small" disabled={busy} onClick={()=>void updateReport(report.id,"dismissed")}>Dismiss</button></div>}</article>)}
         </section>}
+        {reasonDialog && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setReasonDialog(null);}}>
+          <form className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="reason-title" onSubmit={e=>{e.preventDefault();void confirmReasonAction();}}>
+            <span className="eyebrow">ADMIN ACTION · AUDIT REQUIRED</span>
+            <h2 id="reason-title">{reasonDialog.title}</h2>
+            <p className="muted">Enter a clear reason. This will be saved in the administrator audit log.</p>
+            <label htmlFor="action-reason">Reason (required)</label>
+            <textarea id="action-reason" value={actionReason} onChange={e=>setActionReason(e.target.value)} maxLength={500} minLength={3} rows={4} required placeholder="Explain why this action is necessary…" autoFocus/>
+            <div className="reason-count">{actionReason.length}/500 characters</div>
+            <div className="reason-actions"><button type="button" className="outline" disabled={busy} onClick={()=>setReasonDialog(null)}>Cancel</button><button type="submit" className="primary" disabled={busy||actionReason.trim().length<3}>{busy?"Saving…":"Confirm action"}</button></div>
+          </form>
+        </div>}
         <footer className="footer"><span>♥ BEELOVED · Built around trust and genuine connection.</span><span>Admin role: <strong>{role.role}</strong> · Secure server-side checks enabled</span></footer>
       </div>
     </section>
