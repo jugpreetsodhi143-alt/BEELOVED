@@ -28,7 +28,11 @@ export default function Home() {
   const [memberFilter, setMemberFilter] = useState("all");
   const [reportFilter, setReportFilter] = useState("active");
   const [reasonDialog, setReasonDialog] = useState<{kind:"member"|"photo";id:string;action:string;title:string}|null>(null);
-  const [actionReason, setActionReason] = useState("");\n  const [selectedMember, setSelectedMember] = useState<Member | null>(null);\n  const [noticeTitle, setNoticeTitle] = useState("");\n  const [noticeBody, setNoticeBody] = useState("");\n  const [sendingNotice, setSendingNotice] = useState(false);
+  const [actionReason, setActionReason] = useState("");
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeBody, setNoticeBody] = useState("");
+  const [sendingNotice, setSendingNotice] = useState(false);
 
   async function verifyAdmin() {
     if (!client) { setSessionReady(true); return; }
@@ -134,7 +138,8 @@ export default function Home() {
       setMessage(error instanceof Error ? error.message : "Could not send notification.");
     } finally { setSendingNotice(false); }
   }
-\n  async function signOut() {
+
+  async function signOut() {
     await client?.auth.signOut();
     setRole(null); setReports([]); setMembers([]); setPhotos([]); setMessage("Signed out.");
   }
@@ -230,7 +235,8 @@ export default function Home() {
             </div>
           </section>
         </div>}
-\n        {reasonDialog && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setReasonDialog(null);}}>
+
+        {reasonDialog && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setReasonDialog(null);}}>
           <form className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="reason-title" onSubmit={e=>{e.preventDefault();void confirmReasonAction();}}>
             <span className="eyebrow">ADMIN ACTION · AUDIT REQUIRED</span>
             <h2 id="reason-title">{reasonDialog.title}</h2>
