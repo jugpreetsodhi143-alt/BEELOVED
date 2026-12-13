@@ -5,7 +5,7 @@ import { createBrowserClient } from "@supabase/ssr";
 
 type AdminRole = { role: "owner" | "moderator" | "support" };
 type Report = { id: string; reporter_id: string; reported_user_id: string; reason: string; details: string; status: string; created_at: string };
-type Member = { id: string; display_name: string; gender: string | null; birth_date: string; bio: string; city: string | null; country_code: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean; created_at?: string };
+type Member = { id: string; display_name: string; gender: string | null; birth_date: string; bio: string; city: string | null; country_code: string | null; is_verified: boolean; is_suspended: boolean; onboarding_complete: boolean; created_at?: string; name_last_changed_at?: string | null; location_updated_at?: string | null };
 type Photo = { id: string; user_id: string; position: number; display_name: string; signed_url: string | null; created_at?: string };
 type Section = "overview" | "members" | "photos" | "reports";
 
@@ -28,7 +28,7 @@ export default function Home() {
   const [memberFilter, setMemberFilter] = useState("all");
   const [reportFilter, setReportFilter] = useState("active");
   const [reasonDialog, setReasonDialog] = useState<{kind:"member"|"photo";id:string;action:string;title:string}|null>(null);
-  const [actionReason, setActionReason] = useState("");
+  const [actionReason, setActionReason] = useState("");\n  const [selectedMember, setSelectedMember] = useState<Member | null>(null);\n  const [noticeTitle, setNoticeTitle] = useState("");\n  const [noticeBody, setNoticeBody] = useState("");\n  const [sendingNotice, setSendingNotice] = useState(false);
 
   async function verifyAdmin() {
     if (!client) { setSessionReady(true); return; }
@@ -115,7 +115,26 @@ export default function Home() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not complete this action."); }
     finally { setBusy(false); }
   }
-  async function signOut() {
+
+  async function sendMemberNotification() {
+    if (!selectedMember || noticeTitle.trim().length < 1 || noticeBody.trim().length < 1) {
+      setMessage("Enter a notification title and message."); return;
+    }
+    setSendingNotice(true); setMessage("");
+    try {
+      const response = await fetch("/api/admin/notifications", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: selectedMember.id, title: noticeTitle.trim(), body: noticeBody.trim() }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not send notification.");
+      setNoticeTitle(""); setNoticeBody("");
+      setMessage("Notification sent to " + selectedMember.display_name + ".");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not send notification.");
+    } finally { setSendingNotice(false); }
+  }
+\n  async function signOut() {
     await client?.auth.signOut();
     setRole(null); setReports([]); setMembers([]); setPhotos([]); setMessage("Signed out.");
   }
@@ -175,7 +194,7 @@ export default function Home() {
           </section>
         </>}
         {section==="members" && <section className="surface"><div className="section-head"><div><span className="eyebrow">COMMUNITY DIRECTORY</span><h2>All member profiles</h2><p className="muted">Showing up to 500 most recently created profiles.</p></div><span className="total-chip">{filteredMembers.length} results</span></div><div className="toolbar"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, city or member ID…"/><select value={memberFilter} onChange={e=>setMemberFilter(e.target.value)}><option value="all">All members</option><option value="verified">Verified</option><option value="unverified">Not verified</option><option value="suspended">Suspended</option></select></div>
-          {filteredMembers.length===0?<Empty title="No matching members" detail="Try another search or filter."/>:filteredMembers.map(member=><article className="member-row" key={member.id}><div className="member-avatar">{member.display_name.slice(0,1).toUpperCase()}</div><div className="member-main"><strong>{member.display_name}</strong><small>{member.gender ? member.gender.replaceAll("_"," ") : "Gender not provided"} · {member.birth_date ? new Date(member.birth_date+"T00:00:00").toLocaleDateString() : "DOB unavailable"} · {member.city||"Location not provided"}</small><small>{member.bio || "No bio provided"} · Joined {member.created_at?new Date(member.created_at).toLocaleDateString():"date unavailable"}</small><small className="member-id">Member ID: {member.id}</small></div><div className="member-status"><Status value={member.is_suspended?"suspended":member.is_verified?"verified":"unverified"}/><small>{member.onboarding_complete?"Profile complete":"Onboarding incomplete"}</small></div><div className="row-actions">{(role.role==="owner"||role.role==="moderator")&&<button className="outline small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_suspended?"unsuspend":"suspend")}>{member.is_suspended?"Restore":"Suspend"}</button>}{role.role==="owner"&&<button className="soft small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_verified?"unverify":"verify")}>{member.is_verified?"Remove badge":"Verify"}</button>}</div></article>)}
+          {filteredMembers.length===0?<Empty title="No matching members" detail="Try another search or filter."/>:filteredMembers.map(member=><article className="member-row" key={member.id}><div className="member-avatar">{member.display_name.slice(0,1).toUpperCase()}</div><div className="member-main"><button type="button" className="text-link member-name-link" onClick={()=>{setSelectedMember(member);setNoticeTitle("");setNoticeBody("");}}>{member.display_name} ↗</button><small>{member.gender ? member.gender.replaceAll("_"," ") : "Gender not provided"} · {member.birth_date ? new Date(member.birth_date+"T00:00:00").toLocaleDateString() : "DOB unavailable"} · {member.city||"Location not provided"}</small><small>{member.bio || "No bio provided"} · Joined {member.created_at?new Date(member.created_at).toLocaleDateString():"date unavailable"}</small><small className="member-id">Member ID: {member.id}</small></div><div className="member-status"><Status value={member.is_suspended?"suspended":member.is_verified?"verified":"unverified"}/><small>{member.onboarding_complete?"Profile complete":"Onboarding incomplete"}</small></div><div className="row-actions">{(role.role==="owner"||role.role==="moderator")&&<button className="outline small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_suspended?"unsuspend":"suspend")}>{member.is_suspended?"Restore":"Suspend"}</button>}{role.role==="owner"&&<button className="soft small" disabled={busy} onClick={()=>void updateMember(member.id,member.is_verified?"unverify":"verify")}>{member.is_verified?"Remove badge":"Verify"}</button>}</div></article>)}
         </section>}
         {section==="photos" && <section className="surface"><div className="section-head"><div><span className="eyebrow">MEMBER GENERATED CONTENT</span><h2>Pending photo review</h2><p className="muted">Approve only images that meet BEELOVED community standards.</p></div><span className="total-chip">{photos.length} pending</span></div>
           {photos.length===0?<Empty title="You're all caught up" detail="There are no profile photos waiting for review."/>:<div className="photo-grid">{photos.map(photo=><article className="photo-card" key={photo.id}>{photo.signed_url?<img src={photo.signed_url} alt="Private pending profile photo"/>:<div className="photo-missing">Preview unavailable</div>}<div className="photo-info"><strong>{photo.display_name}</strong><small>Position {photo.position+1} · {photo.created_at?new Date(photo.created_at).toLocaleDateString():"Recently submitted"}</small><div className="photo-actions"><button className="primary" disabled={busy} onClick={()=>void moderatePhoto(photo.id,"approved")}>✓ Approve</button><button className="outline" disabled={busy} onClick={()=>void moderatePhoto(photo.id,"rejected")}>Reject</button></div></div></article>)}</div>}
@@ -183,7 +202,35 @@ export default function Home() {
         {section==="reports" && <section className="surface"><div className="section-head"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Member safety reports</h2><p className="muted">Handle each report consistently and record the correct outcome.</p></div><span className="total-chip">{pendingReports} active</span></div><div className="toolbar"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search reason, details or member ID…"/><select value={reportFilter} onChange={e=>setReportFilter(e.target.value)}><option value="active">Active reports</option><option value="all">All reports</option><option value="reviewing">Reviewing</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option></select></div>
           {filteredReports.length===0?<Empty title="No reports in this view" detail="There are no matching safety reports."/>:filteredReports.map(report=><article className="safety-card" key={report.id}><div className="safety-top"><div><span className="eyebrow">REPORTED ISSUE</span><h3>{report.reason}</h3></div><Status value={report.status}/></div><p>{report.details||"No additional details supplied."}</p><div className="safety-meta"><span>Reported account <strong>{report.reported_user_id}</strong></span><span>Received {new Date(report.created_at).toLocaleString()}</span></div>{(role.role==="owner"||role.role==="moderator")&&!["resolved","dismissed"].includes(report.status)&&<div className="row-actions"><button className="outline small" disabled={busy} onClick={()=>void updateReport(report.id,"reviewing")}>Mark reviewing</button><button className="primary small" disabled={busy} onClick={()=>void updateReport(report.id,"resolved")}>Resolve report</button><button className="soft small" disabled={busy} onClick={()=>void updateReport(report.id,"dismissed")}>Dismiss</button></div>}</article>)}
         </section>}
-        {reasonDialog && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setReasonDialog(null);}}>
+
+        {selectedMember && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!sendingNotice)setSelectedMember(null);}}>
+          <section className="reason-modal member-detail-modal" role="dialog" aria-modal="true" aria-labelledby="member-detail-title">
+            <span className="eyebrow">MEMBER PROFILE · PRIVATE ADMIN VIEW</span>
+            <h2 id="member-detail-title">{selectedMember.display_name}</h2>
+            <div className="member-detail-grid">
+              <div><small>Gender</small><strong>{selectedMember.gender?.replaceAll("_"," ") || "Not provided"}</strong></div>
+              <div><small>Date of birth</small><strong>{selectedMember.birth_date ? new Date(selectedMember.birth_date+"T00:00:00").toLocaleDateString() : "Not available"}</strong></div>
+              <div><small>City / area</small><strong>{selectedMember.city || "Not provided"}</strong></div>
+              <div><small>Country</small><strong>{selectedMember.country_code || "Not provided"}</strong></div>
+              <div><small>Joined</small><strong>{selectedMember.created_at ? new Date(selectedMember.created_at).toLocaleString() : "Not available"}</strong></div>
+              <div><small>Location last refreshed</small><strong>{selectedMember.location_updated_at ? new Date(selectedMember.location_updated_at).toLocaleString() : "Not available"}</strong></div>
+              <div><small>Name last changed</small><strong>{selectedMember.name_last_changed_at ? new Date(selectedMember.name_last_changed_at).toLocaleString() : "Not changed"}</strong></div>
+              <div><small>Account status</small><strong>{selectedMember.is_suspended ? "Suspended" : selectedMember.is_verified ? "Verified" : "Not verified"}</strong></div>
+            </div>
+            <div className="member-detail-bio"><small>About this member</small><p>{selectedMember.bio || "No bio provided."}</p><small>Member ID</small><p className="member-id">{selectedMember.id}</p></div>
+            <div className="divider-line"/>
+            <span className="eyebrow">SEND PRIVATE IN-APP NOTIFICATION</span>
+            <label htmlFor="notice-title">Notification title</label>
+            <input id="notice-title" value={noticeTitle} onChange={e=>setNoticeTitle(e.target.value)} maxLength={120} placeholder="e.g. Profile update required"/>
+            <label htmlFor="notice-body">Message</label>
+            <textarea id="notice-body" value={noticeBody} onChange={e=>setNoticeBody(e.target.value)} maxLength={2000} rows={4} placeholder="Write a respectful message to this member…"/>
+            <div className="reason-actions">
+              <button type="button" className="outline" disabled={sendingNotice} onClick={()=>setSelectedMember(null)}>Close</button>
+              <button type="button" className="primary" disabled={sendingNotice||!noticeTitle.trim()||!noticeBody.trim()} onClick={()=>void sendMemberNotification()}>{sendingNotice?"Sending…":"Send notification"}</button>
+            </div>
+          </section>
+        </div>}
+\n        {reasonDialog && <div className="modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setReasonDialog(null);}}>
           <form className="reason-modal" role="dialog" aria-modal="true" aria-labelledby="reason-title" onSubmit={e=>{e.preventDefault();void confirmReasonAction();}}>
             <span className="eyebrow">ADMIN ACTION · AUDIT REQUIRED</span>
             <h2 id="reason-title">{reasonDialog.title}</h2>
