@@ -370,11 +370,27 @@ class CustomerProfileScreen extends StatefulWidget {
 
 class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   late Future<Map<String, dynamic>?> profile;
+  late Future<List<Map<String, dynamic>>> photos;
   @override
-  void initState() { super.initState(); profile = loadProfile(); }
+  void initState() { super.initState(); refreshData(); }
+  void refreshData() { profile = loadProfile(); photos = loadPhotos(); }
   Future<Map<String, dynamic>?> loadProfile() async {
     final client = Supabase.instance.client;
-    return client.from('profiles').select('display_name,bio,city,birth_date,is_verified').eq('id', client.auth.currentUser!.id).maybeSingle();
+    return client.from('profiles').select('display_name,bio,city,birth_date,gender,is_verified').eq('id', client.auth.currentUser!.id).maybeSingle();
+  }
+  Future<List<Map<String, dynamic>>> loadPhotos() async {
+    final client = Supabase.instance.client;
+    final uid = client.auth.currentUser!.id;
+    final rows = await client.from('profile_photos').select('storage_path,position,moderation_status').eq('user_id', uid).order('position');
+    final result = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      String? url;
+      if (row['moderation_status'] == 'approved') {
+        try { url = await client.storage.from('beeloved-profile-media').createSignedUrl(row['storage_path'] as String, 300); } catch (_) {}
+      }
+      result.add({...Map<String, dynamic>.from(row), 'photo_url': url});
+    }
+    return result;
   }
   int? ageFrom(dynamic value) {
     if (value == null) return null;
@@ -385,33 +401,45 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My profile'), actions: [
-      IconButton(tooltip: 'Sign out', onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout)),
-    ]),
+    appBar: AppBar(title: const Text('My profile'), actions: [IconButton(tooltip: 'Sign out', onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout))]),
     body: FutureBuilder<Map<String, dynamic>?>(future: profile, builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-      if (snapshot.hasError || snapshot.data == null) return Center(child: Text('Your profile could not be loaded.'));
+      if (snapshot.hasError || snapshot.data == null) return const Center(child: Text('Your profile could not be loaded.'));
       final p = snapshot.data!;
       final name = (p['display_name'] ?? 'BEELOVED member').toString();
       final age = ageFrom(p['birth_date']);
       return ListView(padding: const EdgeInsets.all(20), children: [
         Container(padding: const EdgeInsets.all(24), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF8B315B), Color(0xFFC77991)]), borderRadius: BorderRadius.circular(24)), child: Column(children: [
-          const CircleAvatar(radius: 42, backgroundColor: Colors.white24, child: Icon(Icons.person, size: 48, color: Colors.white)),
+          FutureBuilder<List<Map<String, dynamic>>>(future: photos, builder: (context, photoSnapshot) {
+            final approved = photoSnapshot.data?.where((photo) => photo['moderation_status'] == 'approved' && photo['photo_url'] != null).toList() ?? [];
+            if (approved.isEmpty) return const CircleAvatar(radius: 42, backgroundColor: Colors.white24, child: Icon(Icons.person, size: 48, color: Colors.white));
+            return SizedBox(height: 112, child: ListView(scrollDirection: Axis.horizontal, shrinkWrap: true, children: approved.map((photo) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: ClipRRect(borderRadius: BorderRadius.circular(18), child: Image.network(photo['photo_url'] as String, width: 92, height: 112, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(width: 92, child: Icon(Icons.broken_image, color: Colors.white)))),
+            )).toList()));
+          }),
           const SizedBox(height: 14),
           Text(age == null ? name : '$name, $age', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
           if ((p['city'] ?? '').toString().isNotEmpty) Text(p['city'].toString(), style: const TextStyle(color: Colors.white70)),
           const SizedBox(height: 10),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(Icons.verified_user_outlined, color: Colors.white, size: 17), const SizedBox(width: 6), Text(p['is_verified'] == true ? 'Verified member' : 'Photo review status managed by BEELOVED', style: const TextStyle(color: Colors.white, fontSize: 12))]),
         ])),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
+        FutureBuilder<List<Map<String, dynamic>>>(future: photos, builder: (context, photoSnapshot) {
+          final rows = photoSnapshot.data ?? [];
+          final pending = rows.where((photo) => photo['moderation_status'] == 'pending').length;
+          final rejected = rows.where((photo) => photo['moderation_status'] == 'rejected').length;
+          return Card(child: ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Profile photos'),
+            subtitle: Text('\u005c${rows.where((photo) => photo['moderation_status'] == 'approved').length} approved · $pending pending · $rejected rejected')));
+        }),
         Text('About me', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Text((p['bio'] ?? '').toString().isEmpty ? 'Add a little about yourself to help others get to know you.' : p['bio'].toString()))),
-        const SizedBox(height: 12),
-        Card(child: ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Profile photos'), subtitle: const Text('Your photos are reviewed before discovery is enabled.'))),
+        Card(child: ListTile(leading: const Icon(Icons.person_outline), title: const Text('Gender'), subtitle: Text((p['gender'] ?? 'Not provided').toString().replaceAll('_', ' ')))),
         Card(child: const ListTile(leading: Icon(Icons.location_on_outlined), title: Text('Location privacy'), subtitle: Text('Your precise location is private and is not shown to other members.'))),
         const SizedBox(height: 8),
-        OutlinedButton.icon(onPressed: () => setState(() => profile = loadProfile()), icon: const Icon(Icons.refresh), label: const Text('Refresh profile')),
+        OutlinedButton.icon(onPressed: () => setState(refreshData), icon: const Icon(Icons.refresh), label: const Text('Refresh profile')),
       ]);
     }),
   );
