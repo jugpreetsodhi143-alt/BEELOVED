@@ -5,8 +5,8 @@ export async function GET() {
   const access = await requireAdmin();
   if ("response" in access) return access.response;
   const { data, error } = await access.adminClient.from("profiles")
-    .select("id,display_name,city,is_verified,is_suspended,onboarding_complete,created_at")
-    .order("created_at", { ascending: false }).limit(100);
+    .select("id,display_name,gender,birth_date,bio,city,country_code,is_verified,is_suspended,onboarding_complete,created_at")
+    .order("created_at", { ascending: false }).limit(500);
   if (error) return NextResponse.json({ error: "Could not load members." }, { status: 500 });
   return NextResponse.json({ members: data });
 }
