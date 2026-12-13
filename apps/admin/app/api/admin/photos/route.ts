@@ -24,22 +24,17 @@ export async function GET() {
 export async function PATCH(request: NextRequest) {
   const access = await requireAdmin();
   if ("response" in access) return access.response;
-  if (access.role !== "owner" && access.role !== "moderator") {
-    return NextResponse.json({ error: "Moderator permission required." }, { status: 403 });
-  }
   let body: { id?: string; status?: string; reason?: string };
   try { body = await request.json(); } catch { return NextResponse.json({ error: "Invalid request." }, { status: 400 }); }
-  if (!body.id || !["approved", "rejected"].includes(body.status ?? "") || !body.reason?.trim()) {
+  if (!body.id || !body.status || !body.reason?.trim()) {
     return NextResponse.json({ error: "Photo ID, decision and reason are required." }, { status: 400 });
   }
-  const { data, error } = await access.adminClient.from("profile_photos")
-    .update({ moderation_status: body.status }).eq("id", body.id)
-    .select("id,user_id,moderation_status").maybeSingle();
-  if (error || !data) return NextResponse.json({ error: "Could not moderate photo." }, { status: 500 });
-  const { error: auditError } = await access.adminClient.from("admin_audit_logs").insert({
-    actor_id: access.user.id, action: `photo_${body.status}`, target_user_id: data.user_id,
-    details: { photo_id: data.id, reason: body.reason.trim().slice(0, 500) },
+  const { data, error } = await access.adminClient.rpc("admin_moderate_photo", {
+    p_photo_id: body.id, p_status: body.status, p_reason: body.reason.trim().slice(0, 500),
   });
-  if (auditError) return NextResponse.json({ error: "Photo updated, but audit logging failed. Stop and investigate." }, { status: 500 });
+  if (error) {
+    const status = error.code === "42501" ? 403 : error.code === "P0002" ? 404 : 400;
+    return NextResponse.json({ error: error.message || "Could not moderate photo." }, { status });
+  }
   return NextResponse.json({ photo: data });
 }
