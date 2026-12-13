@@ -38,28 +38,37 @@ jobs:
               raise SystemExit("Pub cache was not found")
 
           patched = []
-          patterns = [
-              (re.compile(r"(?m)^(\s*compileSdkVersion\s+)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$"),
-               r"\g<1>36\g<2>"),
-              (re.compile(r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$"),
-               r"\g<1>36\g<2>"),
-          ]
-
-          for gradle_file in cache.glob("*/android/build.gradle*"):
-              if not gradle_file.is_file():
+          for package_dir in cache.iterdir():
+              android_dir = package_dir / "android"
+              if not android_dir.is_dir():
                   continue
-              original = gradle_file.read_text()
-              updated = original
-              for pattern, replacement in patterns:
-                  updated = pattern.sub(replacement, updated)
-              if updated != original:
-                  gradle_file.write_text(updated)
-                  patched.append(str(gradle_file))
+              for gradle_file in android_dir.glob("build.gradle*"):
+                  if not gradle_file.is_file():
+                      continue
+                  original = gradle_file.read_text()
+                  updated = original.replace("flutter.compileSdkVersion", "36")
+                  updated = re.sub(
+                      r"(compileSdkVersion\\s+)(?:33|34|35)",
+                      r"\\g<1>36",
+                      updated,
+                  )
+                  updated = re.sub(
+                      r"(compileSdk\\s*=\\s*)(?:33|34|35)",
+                      r"\\g<1>36",
+                      updated,
+                  )
+                  if updated != original:
+                      gradle_file.write_text(updated)
+                      patched.append(str(gradle_file))
 
+          geocoding = cache / "geocoding_android-3.3.1" / "android" / "build.gradle"
+          if geocoding.exists() and "flutter.compileSdkVersion" in geocoding.read_text():
+              raise SystemExit("geocoding_android compileSdk was not updated")
+
+          print("Patched plugin Gradle files:")
+          print("\\n".join(patched))
           if not patched:
-              raise SystemExit("No plugin compileSdk declarations were found to patch")
-          print("Patched Android plugin compileSdk to 36:")
-          print("\n".join(patched))
+              raise SystemExit("No Android plugin Gradle files needed patching")
           PY
       - name: Analyze
         working-directory: apps/mobile
