@@ -38,14 +38,14 @@ if 'android:host="login-callback"' not in content:
     content = content[:match.end()] + intent_filter + content[match.end():]
 manifest.write_text(content)
 
-# AndroidX dependencies used by geocoding require compileSdk 34 or newer.
+# Current AndroidX and Flutter plugins require compileSdk 36 or newer.
 # Keep targetSdk/minSdk unchanged; compileSdk only controls compile-time APIs.
 app_gradle = Path("android/app/build.gradle.kts")
 if app_gradle.exists():
     gradle_content = app_gradle.read_text()
     gradle_content = gradle_content.replace(
         "compileSdk = flutter.compileSdkVersion",
-        "compileSdk = 34",
+        "compileSdk = 36",
     )
     app_gradle.write_text(gradle_content)
 else:
