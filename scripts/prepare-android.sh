@@ -58,16 +58,13 @@ if not root_gradle.exists():
 
 root_content = root_gradle.read_text()
 plugin_compile_sdk = """
-// Align Flutter Android library plugins with the app's compile SDK.
-// Configure when the Android library plugin is applied; do not use
-// afterEvaluate, because Flutter may have evaluated a plugin already.
-subprojects {
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.gradle.LibraryExtension> {
-            compileSdk = 36
-        }
-    }
-}
+// Some Flutter plugins set compileSdk in their own build script.
+ // Override after project evaluation so the final value is consistent.
+ subprojects {
+     afterEvaluate {
+         extensions.findByType<com.android.build.gradle.LibraryExtension>()?.compileSdk = 36
+     }
+ }
 """
 if "Align Flutter Android library plugins with the app's compile SDK." not in root_content:
     root_gradle.write_text(root_content.rstrip() + "\n\n" + plugin_compile_sdk)
