@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireAdmin } from "../../../../lib/require-admin";
+import { requireAdmin } from "../../../../../lib/require-admin";
 
 export async function DELETE(request: NextRequest) {
   const access = await requireAdmin();
