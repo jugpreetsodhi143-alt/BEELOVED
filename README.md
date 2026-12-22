@@ -34,7 +34,7 @@ Apply these migrations in order to a **new, separate BEELOVED Supabase project**
 1. `supabase/migrations/202612120001_initial_schema.sql`
 2. `supabase/migrations/202612120002_matching_messaging_safety.sql`
 3. `supabase/migrations/202612120003_admin_and_private_storage.sql`
-4. `supabase/migrations/202612140001_music_vibes.sql`
+4. `supabase/migrations/202612140001_music_vibes.sql`\n5. `supabase/migrations/202612220001_spotify_connections.sql`
 
 Do not apply them to SOLIN GREEN. Then deploy the photo URL Edge Function with `supabase functions deploy profile-photo-url`.
 
@@ -74,6 +74,6 @@ Exact GPS coordinates must remain private and must never be returned by discover
 
 BEELOVED Vibes can link a member's Spotify identity using Spotify Authorization Code with PKCE. The app requests no additional Spotify scopes for the basic public profile connection. Spotify access and refresh tokens are stored only in Android secure storage on that device; the Supabase table stores only the Spotify account identifier, display name, public profile URL and avatar URL. Disconnecting removes the local tokens and the member's connection row.
 
-Set the public Spotify Client ID at build time with `--dart-define=SPOTIFY_CLIENT_ID=...`. Register this exact Spotify redirect URI in the Spotify Developer Dashboard: `com.beeloved.beeloved://spotify-callback`. Never put a Spotify Client Secret in the mobile app or repository.
+Set the public Spotify Client ID at build time with `--dart-define=SPOTIFY_CLIENT_ID=...`. Register this exact HTTPS Spotify redirect URI in the Spotify Developer Dashboard: `https://beeloved-hwi7.vercel.app/spotify/callback`. The hosted callback forwards the returned code and state to the app's custom URI `com.beeloved.beeloved://spotify-callback`. Never put a Spotify Client Secret in the mobile app or repository.
 
 **Spotify access-tier limitation:** newly created Spotify apps are on the Personal tier and are restricted to the app owner plus up to five allowlisted users. A customer-facing BEELOVED rollout requires Spotify Business access and Spotify approval. Until that is granted, test only with the app owner and allowlisted accounts. This connection links Spotify identity only; it does not enable in-app playback or import listening history.
