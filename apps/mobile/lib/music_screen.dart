@@ -156,7 +156,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
       tracks = (rows as List).cast<Map<String, dynamic>>();
       final member = await client.from('playlist_members').select('role,status')
           .eq('playlist_id', playlistId).eq('user_id', uid).maybeSingle();
-      canEdit = member != null && member['status'] == 'accepted' && (member['role'] == 'owner' || member['role'] == 'editor');
+      canEdit = widget.playlist['owner_id'] == uid || (member != null && member['status'] == 'accepted' && member['role'] == 'editor');
     } catch (_) { tracks = []; }
     finally { if (mounted) setState(() => loading = false); }
   }
