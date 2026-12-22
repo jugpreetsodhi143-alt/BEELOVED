@@ -21,17 +21,20 @@ class BeelovedAudio {
     _initialized = true;
   }
 
-  /// Only direct, authorised audio streams can be played by the native player.
-  /// YouTube pages, Spotify share pages and ordinary web pages are not audio
-  /// streams and must continue to open in their authorised apps/web players.
+  /// Reject known hosted-player pages. Signed stream URLs often have no file
+  /// extension, so the media server response determines whether audio decodes.
   bool supportsDirectAudio(String rawUrl) {
-    final uri = Uri.tryParse(rawUrl);
-    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
+    final host = uri.host.toLowerCase();
+    const hostedPlayers = <String>[
+      'spotify.com', 'open.spotify.com', 'youtube.com', 'www.youtube.com',
+      'm.youtube.com', 'youtu.be', 'music.youtube.com',
+    ];
+    if (hostedPlayers.any((domain) => host == domain || host.endsWith('.$domain'))) {
       return false;
     }
-    final path = uri.path.toLowerCase();
-    return const ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.opus', '.flac', '.m3u8']
-        .any(path.endsWith);
+    return true;
   }
 
   Future<bool> play({
@@ -40,10 +43,9 @@ class BeelovedAudio {
     String artist = '',
   }) async {
     if (!supportsDirectAudio(url)) return false;
-    // Initialise Android's media session only when the user actually starts
-    // playback. App launch and sign-in never wait for the audio service.
+    // Initialise Android's media session only when the user starts playback.
     await initialize();
-    final uri = Uri.parse(url);
+    final uri = Uri.parse(url.trim());
     await player.setAudioSource(
       AudioSource.uri(
         uri,
@@ -55,7 +57,7 @@ class BeelovedAudio {
         ),
       ),
     );
-    unawaited(player.play());
+    await player.play();
     return true;
   }
 
