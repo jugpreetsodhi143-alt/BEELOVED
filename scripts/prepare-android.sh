@@ -53,7 +53,7 @@ web_auth_activity = '''
         </activity>'''
 content = manifest.read_text()
 if 'com.linusu.flutter_web_auth_2.CallbackActivity' not in content:
-    content = content.replace('    </application>', web_auth_activity + '\\n    </application>', 1)
+    content = content.replace('    </application>', web_auth_activity + '\n    </application>', 1)
 manifest.write_text(content)
 
 # The app and Flutter's Android plugin modules must all compile against
