@@ -109,7 +109,7 @@ class _MusicScreenState extends State<MusicScreen> {
               return Card(child: ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.mail_outline)),
                 title: Text((playlist['name'] ?? 'Shared playlist').toString()),
-                subtitle: Text('Invited as ' + (item['role'] ?? 'viewer').toString()),
+                subtitle: Text('Invited as ${item['role'] ?? 'viewer'}'),
                 trailing: TextButton(onPressed: () => acceptInvitation(item), child: const Text('Accept')),
               ));
             }),
@@ -121,7 +121,7 @@ class _MusicScreenState extends State<MusicScreen> {
             child: ListTile(
               leading: CircleAvatar(backgroundColor: const Color(0xFFF2DFE8), child: Icon(playlist['visibility'] == 'collaborative' ? Icons.group : Icons.music_note, color: const Color(0xFF8B315B))),
               title: Text(playlist['name'].toString(), style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text((playlist['visibility'] ?? '').toString() + ' · ' + (playlist['description'] ?? '').toString()),
+              subtitle: Text('${playlist['visibility'] ?? ''} · ${playlist['description'] ?? ''}'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistDetailScreen(playlist: playlist))).then((_) => load()),
             ),
@@ -206,6 +206,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     final client = Supabase.instance.client;
     final uid = client.auth.currentUser!.id;
     final matches = await getMatches();
+    if (!mounted) return;
     if (matches.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You can invite someone after a mutual match.')));
       return;
@@ -358,8 +359,11 @@ class _ConversationMusicSharesScreenState extends State<ConversationMusicSharesS
             subtitle: Text((track?['artist'] ?? playlist?['description'] ?? 'Music shared with you').toString()),
             trailing: Icon(track != null ? Icons.open_in_new : Icons.chevron_right),
             onTap: () {
-              if (track != null && track['external_url'] != null) openLink(track['external_url'].toString());
-              else if (playlist != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistDetailScreen(playlist: playlist)));
+              if (track != null && track['external_url'] != null) {
+                openLink(track['external_url'].toString());
+              } else if (playlist != null) {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistDetailScreen(playlist: playlist)));
+              }
             },
           ));
         },
