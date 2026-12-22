@@ -4,12 +4,13 @@ BEELOVED is an Android-first dating product with a separately deployed Next.js a
 
 ## Components
 
-- `apps/mobile`: Flutter Android client with email/password authentication, adult onboarding, discovery, likes, mutual matches, chat, block and report actions.
+- `apps/mobile`: Flutter Android client with authentication, adult onboarding, discovery, likes, mutual matches, chat, block/report actions and BEELOVED Vibes music playlists.
 - `apps/admin`: Next.js admin console with session verification, database-backed admin roles, member suspension/verification and report review APIs.
 - `supabase/migrations`: schema, constraints, RLS, safe discovery/matching RPCs, conversations, messages, private profile media and admin audit tables.
 - Supabase Auth: member identity and sessions.
 - Supabase Postgres: profiles, likes, matches, blocks, reports, conversations, messages, admin roles and audit logs.
 - Supabase Storage: private profile media bucket.
+- Music: authorised HTTPS music links, private/shared/collaborative playlists, match-only invitations and music shares inside matched conversations. BEELOVED does not host copyrighted audio.
 - `backup`: scheduled worker exports PostgreSQL and private profile media, encrypts the archive with GPG AES-256 and uploads it to Google Drive through OAuth.
 
 ## Security controls
@@ -32,6 +33,7 @@ BEELOVED is an Android-first dating product with a separately deployed Next.js a
    - `202612120001_initial_schema.sql`
    - `202612120002_matching_messaging_safety.sql`
    - `202612120003_admin_and_private_storage.sql`
+   - `202612140001_music_vibes.sql`
 3. Configure email confirmation, password policy, rate limits and abuse controls in Supabase Auth.
 4. Provision the project owner using the trusted SQL instructions in [ADMIN_SETUP.md](ADMIN_SETUP.md).
 5. Configure the mobile app with the BEELOVED URL and public anon key only.

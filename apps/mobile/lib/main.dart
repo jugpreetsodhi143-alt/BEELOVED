@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
+import 'music_screen.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -346,7 +347,7 @@ class CustomerDashboard extends StatefulWidget {
 
 class _CustomerDashboardState extends State<CustomerDashboard> {
   int selected = 1;
-  final pages = const [CustomerProfileScreen(), DiscoveryScreen(), MatchesScreen(), CustomerNotificationsScreen()];
+  final pages = const [CustomerProfileScreen(), DiscoveryScreen(), MusicScreen(), MatchesScreen(), CustomerNotificationsScreen()];
   @override
   Widget build(BuildContext context) => Scaffold(
     body: IndexedStack(index: selected, children: pages),
@@ -356,6 +357,7 @@ class _CustomerDashboardState extends State<CustomerDashboard> {
       destinations: const [
         NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'Discover'),
+        NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Vibes'),
         NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Matches'),
         NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Alerts'),
       ],
@@ -955,7 +957,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
   Widget build(BuildContext context) {
     final myId = Supabase.instance.client.auth.currentUser?.id;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.otherName), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      appBar: AppBar(title: Text(widget.otherName), actions: [
+        IconButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ConversationMusicSharesScreen(conversationId: widget.conversationId))), icon: const Icon(Icons.library_music_outlined), tooltip: 'Shared music'),
+        IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
+      ]),
       body: Column(children: [
         Expanded(child: loading ? const Center(child: CircularProgressIndicator())
           : error != null && messages.isEmpty ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(error!, textAlign: TextAlign.center)))
