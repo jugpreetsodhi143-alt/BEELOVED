@@ -306,6 +306,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1DB954), foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 15)),
           ),
           if (connected) ...[
+            if (hasLocalToken) OutlinedButton.icon(onPressed: busy ? null : _refreshSpotifyProfile, icon: const Icon(Icons.sync), label: const Text('Refresh Spotify profile')),
             const SizedBox(height: 10),
             OutlinedButton.icon(onPressed: busy ? null : _disconnect, icon: const Icon(Icons.link_off), label: const Text('Disconnect Spotify')),
           ],
