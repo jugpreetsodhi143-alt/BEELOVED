@@ -142,39 +142,44 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
   }
 
   Future<void> _syncTopItems(String accessToken) async {
-    final tracks = await _getSpotifyCollection(accessToken, 'tracks');
-    final artists = await _getSpotifyCollection(accessToken, 'artists');
-    final rows = <Map<String, dynamic>>[];
-    for (var i = 0; i < tracks.length; i++) {
-      final item = tracks[i];
-      final artistsList = item['artists'] is List ? item['artists'] as List : [];
-      final album = item['album'] is Map ? Map<String, dynamic>.from(item['album'] as Map) : <String, dynamic>{};
-      final images = album['images'] is List ? album['images'] as List : [];
-      final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
-      rows.add({
-        'user_id': _userId, 'item_type': 'track', 'spotify_item_id': item['id'].toString(),
-        'name': (item['name'] ?? '').toString(),
-        'artist_names': artistsList.map((a) => (a as Map)['name'].toString()).join(', '),
-        'spotify_url': urls['spotify']?.toString(),
-        'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
-        'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
+    try {
+      final tracks = await _getSpotifyCollection(accessToken, 'tracks');
+      final artists = await _getSpotifyCollection(accessToken, 'artists');
+      final rows = <Map<String, dynamic>>[];
+      for (var i = 0; i < tracks.length; i++) {
+        final item = tracks[i];
+        final artistsList = item['artists'] is List ? item['artists'] as List : [];
+        final album = item['album'] is Map ? Map<String, dynamic>.from(item['album'] as Map) : <String, dynamic>{};
+        final images = album['images'] is List ? album['images'] as List : [];
+        final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
+        rows.add({
+          'user_id': _userId, 'item_type': 'track', 'spotify_item_id': item['id'].toString(),
+          'name': (item['name'] ?? '').toString(),
+          'artist_names': artistsList.map((a) => (a as Map)['name'].toString()).join(', '),
+          'spotify_url': urls['spotify']?.toString(),
+          'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
+          'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      for (var i = 0; i < artists.length; i++) {
+        final item = artists[i];
+        final images = item['images'] is List ? item['images'] as List : [];
+        final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
+        rows.add({
+          'user_id': _userId, 'item_type': 'artist', 'spotify_item_id': item['id'].toString(),
+          'name': (item['name'] ?? '').toString(), 'artist_names': '',
+          'spotify_url': urls['spotify']?.toString(),
+          'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
+          'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+      final table = Supabase.instance.client.from('spotify_top_items');
+      await table.delete().eq('user_id', _userId);
+      if (rows.isNotEmpty) await table.insert(rows);
+    } catch (_) {
+      // A missing listening history or temporary Spotify API error must not
+      // prevent a member from linking their Spotify profile.
     }
-    for (var i = 0; i < artists.length; i++) {
-      final item = artists[i];
-      final images = item['images'] is List ? item['images'] as List : [];
-      final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
-      rows.add({
-        'user_id': _userId, 'item_type': 'artist', 'spotify_item_id': item['id'].toString(),
-        'name': (item['name'] ?? '').toString(), 'artist_names': '',
-        'spotify_url': urls['spotify']?.toString(),
-        'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
-        'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
-      });
-    }
-    final table = Supabase.instance.client.from('spotify_top_items');
-    await table.delete().eq('user_id', _userId);
-    if (rows.isNotEmpty) await table.insert(rows);
   }
 
   Future<List<Map<String, dynamic>>> _getSpotifyCollection(String accessToken, String kind) async {
