@@ -34,7 +34,8 @@ Apply these migrations in order to a **new, separate BEELOVED Supabase project**
 1. `supabase/migrations/202612120001_initial_schema.sql`
 2. `supabase/migrations/202612120002_matching_messaging_safety.sql`
 3. `supabase/migrations/202612120003_admin_and_private_storage.sql`
-4. `supabase/migrations/202612140001_music_vibes.sql`\n5. `supabase/migrations/202612220001_spotify_connections.sql`
+4. `supabase/migrations/202612140001_music_vibes.sql`
+5. `supabase/migrations/202612220001_spotify_connections.sql`
 
 Do not apply them to SOLIN GREEN. Then deploy the photo URL Edge Function with `supabase functions deploy profile-photo-url`.
 
