@@ -57,7 +57,7 @@ class BeelovedAudio {
         ),
       ),
     );
-    await player.play();
+    unawaited(player.play());
     return true;
   }
 
