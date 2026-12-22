@@ -1,41 +1,27 @@
-# BEELOVED background music
+# BEELOVED Native Music Player
 
-The mobile app now has one shared native audio player rather than a player owned by an individual screen.
+BEELOVED Vibes uses one app-wide native audio player. Playback continues while users move between app screens and is integrated with Android's media notification and lock-screen controls.
 
-## Supported playback sources
+## Personal music library
 
-The in-app background player accepts direct HTTP(S) audio stream URLs ending in MP3, M4A, AAC, WAV, OGG, OPUS, FLAC or HLS M3U8. Only use audio that BEELOVED is licensed or otherwise authorised to stream.
+Users can create private, shared, and collaborative playlists, add song title/artist metadata and authorised HTTPS audio-stream URLs, invite mutual matches to shared playlists, and share tracks or playlists in matching chats.
 
-YouTube watch links, Spotify share links, and ordinary web pages are not direct audio streams. They continue to open in their authorised app or web player; BEELOVED does not extract, proxy, or bypass those services' playback restrictions.
+## Supported playback
+
+- The native player accepts HTTPS media-stream endpoints, including signed URLs that do not expose a file extension.
+- The media server must return a supported audio stream (for example MP3, M4A, AAC, WAV, OGG, OPUS, FLAC or HLS M3U8).
+- Spotify and YouTube hosted-player pages are recognised as external links and opened in their authorised apps/web players.
+- Ordinary web pages and unsupported media formats may fail to decode; playback errors are shown in the app.
+- Only use audio that the user owns or is licensed/authorised to stream. BEELOVED does not download, extract, proxy, or bypass Spotify/YouTube restrictions.
 
 ## Android behaviour
 
-- The shared player remains mounted while users navigate between Vibes, matches, profiles and chats.
+- One shared player is used across Vibes, matches, profiles and chats.
 - Android MediaSession notification and lock-screen controls are provided by just_audio_background.
-- Playback runs through an Android media foreground service and requests audio focus through the native audio stack.
+- The Android media foreground service supports playback while the app is backgrounded or the screen is locked.
 - The persistent mini-player provides play/pause and stop controls.
-- The player is not tied to Supabase chat lifecycle or any individual screen.
+- Audio service initialisation is lazy: it runs only when a user starts a supported track, not during app startup.
 
-## Build
+## Build and validate
 
-From `apps/mobile`:
-
-```bash
-flutter pub get
-flutter analyze
-flutter test
-```
-
-Generate the Android project and media-service manifest with:
-
-```bash
-bash ../../scripts/prepare-android.sh
-```
-
-Then build a debug APK:
-
-```bash
-flutter build apk --debug --dart-define=SUPABASE_URL=https://YOUR-BEELOVED-PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_BEELOVED_PUBLIC_ANON_KEY
-```
-
-A YouTube URL will not become background audio merely by adding this player. Add licensed direct-stream URLs to playlist tracks to use native in-app background playback.
+From `apps/mobile` run `flutter pub get`, `flutter analyze`, and `flutter test`. Generate the Android project and media-service manifest with `bash ../../scripts/prepare-android.sh`, then build a debug APK using the BEELOVED Supabase public client configuration.
