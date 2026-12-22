@@ -4,7 +4,7 @@ BEELOVED is an Android-first dating product focused on genuine connections, prof
 
 ## Repository structure
 
-- `apps/mobile` — Flutter Android app: email/password authentication, adult profile onboarding and initial discovery/like flow.
+- `apps/mobile` — Flutter Android app: authentication, adult onboarding, discovery, matches, chat and BEELOVED Vibes music playlists.
 - `apps/admin` — Next.js private admin sign-in with database-backed admin-role verification.
 - `supabase/migrations` — PostgreSQL schema, RLS policies, matching, messaging foundations, private media and admin roles.
 - `backup` — encrypted database and private Storage export/upload worker for Google Drive.
@@ -34,6 +34,7 @@ Apply these migrations in order to a **new, separate BEELOVED Supabase project**
 1. `supabase/migrations/202612120001_initial_schema.sql`
 2. `supabase/migrations/202612120002_matching_messaging_safety.sql`
 3. `supabase/migrations/202612120003_admin_and_private_storage.sql`
+4. `supabase/migrations/202612140001_music_vibes.sql`
 
 Do not apply them to SOLIN GREEN. Then deploy the photo URL Edge Function with `supabase functions deploy profile-photo-url`.
 
