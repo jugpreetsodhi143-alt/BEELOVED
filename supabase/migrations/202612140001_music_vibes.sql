@@ -100,17 +100,70 @@ create policy "submitters update own music links" on public.music_tracks
 create policy "submitters delete own music links" on public.music_tracks
   for delete to authenticated using (submitted_by = (select auth.uid()));
 
-create or replace function public.add_music_playlist_owner()
-returns trigger language plpgsql security invoker set search_path = public, pg_temp as $$
-begin
-  insert into public.playlist_members(playlist_id,user_id,role,status,invited_by,accepted_at)
-  values (new.id,new.owner_id,'owner','accepted',new.owner_id,now());
-  return new;
-end;
+-- Private SECURITY DEFINER helpers avoid recursive RLS policy lookups.
+-- They expose only boolean access decisions and always bind the decision to auth.uid().
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create or replace function private.can_access_music_playlist(target_playlist_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null and (
+    exists (select 1 from public.music_playlists p
+      where p.id = target_playlist_id and p.owner_id = (select auth.uid()))
+    or exists (select 1 from public.playlist_members pm
+      where pm.playlist_id = target_playlist_id and pm.user_id = (select auth.uid())
+        and pm.status = 'accepted')
+  );
 $$;
-drop trigger if exists music_playlist_owner_membership on public.music_playlists;
-create trigger music_playlist_owner_membership after insert on public.music_playlists
-for each row execute function public.add_music_playlist_owner();
+
+create or replace function private.can_manage_music_playlist(target_playlist_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null and (
+    exists (select 1 from public.music_playlists p
+      where p.id = target_playlist_id and p.owner_id = (select auth.uid()))
+    or exists (select 1 from public.playlist_members pm
+      where pm.playlist_id = target_playlist_id and pm.user_id = (select auth.uid())
+        and pm.role = 'editor' and pm.status = 'accepted')
+  );
+$$;
+
+create or replace function private.can_invite_to_music_playlist(target_playlist_id uuid, invite_role text)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.music_playlists p
+    where p.id = target_playlist_id
+      and ((p.visibility = 'shared' and invite_role = 'viewer')
+        or (p.visibility = 'collaborative' and invite_role in ('viewer','editor')))
+      and (
+        p.owner_id = (select auth.uid())
+        or exists (select 1 from public.playlist_members pm
+          where pm.playlist_id = p.id and pm.user_id = (select auth.uid())
+            and pm.role = 'editor' and pm.status = 'accepted')
+      )
+  );
+$$;
+
+create or replace function private.is_music_playlist_owner(target_playlist_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select auth.uid() is not null and exists (
+    select 1 from public.music_playlists p
+    where p.id = target_playlist_id and p.owner_id = (select auth.uid())
+  );
+$$;
+
+revoke all on function private.can_access_music_playlist(uuid) from public;
+revoke all on function private.can_manage_music_playlist(uuid) from public;
+revoke all on function private.can_invite_to_music_playlist(uuid,text) from public;
+revoke all on function private.is_music_playlist_owner(uuid) from public;
+grant execute on function private.can_access_music_playlist(uuid) to authenticated;
+grant execute on function private.can_manage_music_playlist(uuid) to authenticated;
+grant execute on function private.can_invite_to_music_playlist(uuid,text) to authenticated;
+grant execute on function private.is_music_playlist_owner(uuid) to authenticated;
 
 create policy "members read accessible playlists" on public.music_playlists
   for select to authenticated using (
@@ -135,29 +188,16 @@ create policy "owners delete playlists" on public.music_playlists
 
 create policy "members read their invitations" on public.playlist_members
   for select to authenticated using (user_id = (select auth.uid()) or invited_by = (select auth.uid()));
-create policy "owners create owner membership" on public.playlist_members
-  for insert to authenticated with check (
-    user_id = (select auth.uid()) and invited_by = (select auth.uid())
-    and role = 'owner' and status = 'accepted'
-    and exists (select 1 from public.music_playlists p where p.id = playlist_id and p.owner_id = (select auth.uid()))
-  );
 create policy "matched members can invite collaborators" on public.playlist_members
   for insert to authenticated with check (
     invited_by = (select auth.uid()) and user_id <> (select auth.uid())
     and role in ('editor','viewer') and status = 'invited' and accepted_at is null
+    and private.can_invite_to_music_playlist(playlist_members.playlist_id, playlist_members.role)
     and exists (
       select 1 from public.matches m
-      where ((m.user_one = (select auth.uid()) and m.user_two = user_id)
-          or (m.user_two = (select auth.uid()) and m.user_one = user_id))
+      where ((m.user_one = (select auth.uid()) and m.user_two = playlist_members.user_id)
+          or (m.user_two = (select auth.uid()) and m.user_one = playlist_members.user_id))
         and public.is_pair_active(m.user_one,m.user_two)
-    )
-    and exists (select 1 from public.music_playlists p where p.id = playlist_members.playlist_id
-      and ((p.visibility = 'shared' and role = 'viewer')
-        or (p.visibility = 'collaborative' and role in ('viewer','editor'))))
-    and (
-      exists (select 1 from public.music_playlists p where p.id = playlist_members.playlist_id and p.owner_id = (select auth.uid()))
-      or exists (select 1 from public.playlist_members pm where pm.playlist_id = playlist_members.playlist_id
-        and pm.user_id = (select auth.uid()) and pm.role = 'editor' and pm.status = 'accepted')
     )
   );
 
@@ -184,14 +224,13 @@ create policy "invitees accept playlist invitations" on public.playlist_members
   with check (user_id = (select auth.uid()) and status = 'accepted' and accepted_at is not null);
 create policy "members or owners remove playlist membership" on public.playlist_members
   for delete to authenticated using (
-    user_id = (select auth.uid())
-    or exists (select 1 from public.music_playlists p where p.id = playlist_id and p.owner_id = (select auth.uid()))
+    (user_id = (select auth.uid()) and role <> 'owner')
+    or (private.is_music_playlist_owner(playlist_members.playlist_id) and user_id <> (select auth.uid()))
   );
 
 create policy "playlist members read songs" on public.playlist_tracks
   for select to authenticated using (
-    exists (select 1 from public.playlist_members pm where pm.playlist_id = playlist_tracks.playlist_id
-      and pm.user_id = (select auth.uid()) and pm.status = 'accepted')
+    private.can_access_music_playlist(playlist_tracks.playlist_id)
     or exists (
       select 1 from public.music_shares ms
       join public.conversations c on c.id = ms.conversation_id
@@ -203,24 +242,13 @@ create policy "playlist members read songs" on public.playlist_tracks
   );
 create policy "playlist editors add songs" on public.playlist_tracks
   for insert to authenticated with check (
-    added_by = (select auth.uid()) and exists (
-      select 1 from public.playlist_members pm where pm.playlist_id = playlist_tracks.playlist_id
-        and pm.user_id = (select auth.uid()) and pm.role in ('owner','editor') and pm.status = 'accepted'
-    )
+    added_by = (select auth.uid()) and private.can_manage_music_playlist(playlist_tracks.playlist_id)
   );
 create policy "playlist editors reorder songs" on public.playlist_tracks
-  for update to authenticated using (
-    exists (select 1 from public.playlist_members pm where pm.playlist_id = playlist_tracks.playlist_id
-      and pm.user_id = (select auth.uid()) and pm.role in ('owner','editor') and pm.status = 'accepted')
-  ) with check (
-    exists (select 1 from public.playlist_members pm where pm.playlist_id = playlist_tracks.playlist_id
-      and pm.user_id = (select auth.uid()) and pm.role in ('owner','editor') and pm.status = 'accepted')
-  );
+  for update to authenticated using (private.can_manage_music_playlist(playlist_tracks.playlist_id))
+  with check (private.can_manage_music_playlist(playlist_tracks.playlist_id));
 create policy "playlist editors remove songs" on public.playlist_tracks
-  for delete to authenticated using (
-    exists (select 1 from public.playlist_members pm where pm.playlist_id = playlist_tracks.playlist_id
-      and pm.user_id = (select auth.uid()) and pm.role in ('owner','editor') and pm.status = 'accepted')
-  );
+  for delete to authenticated using (private.can_manage_music_playlist(playlist_tracks.playlist_id));
 
 create policy "members view profile music" on public.profile_music
   for select to authenticated using (true);
@@ -245,8 +273,7 @@ create policy "matched chat members share music" on public.music_shares
         and public.is_pair_active(m.user_one,m.user_two))
     and (
       (track_id is not null and exists (select 1 from public.music_tracks t where t.id = music_shares.track_id))
-      or (playlist_id is not null and exists (select 1 from public.playlist_members pm
-        where pm.playlist_id = music_shares.playlist_id and pm.user_id = (select auth.uid()) and pm.status = 'accepted'))
+      or (playlist_id is not null and private.can_access_music_playlist(music_shares.playlist_id))
     )
   );
 
