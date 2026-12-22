@@ -25,6 +25,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
   bool loading = true;
   bool busy = false;
   bool hasLocalToken = false;
+  List<Map<String, dynamic>> topItems = [];
   String? error;
 
   String get _userId => Supabase.instance.client.auth.currentUser!.id;
@@ -42,6 +43,14 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
           .eq('user_id', _userId)
           .maybeSingle();
       hasLocalToken = await _storage.read(key: '${_keyPrefix}refresh_token') != null;
+      if (connection != null) {
+        final rows = await Supabase.instance.client.from('spotify_top_items')
+            .select('item_type,name,artist_names,spotify_url,image_url,position')
+            .eq('user_id', _userId).order('position');
+        topItems = (rows as List).cast<Map<String, dynamic>>();
+      } else {
+        topItems = [];
+      }
     } catch (_) {
       error = 'Spotify connection is not ready. Apply the Spotify database migration and try again.';
     } finally {
@@ -132,6 +141,60 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
     return accessToken;
   }
 
+  Future<void> _syncTopItems(String accessToken) async {
+    final tracks = await _getSpotifyCollection(accessToken, 'tracks');
+    final artists = await _getSpotifyCollection(accessToken, 'artists');
+    final rows = <Map<String, dynamic>>[];
+    for (var i = 0; i < tracks.length; i++) {
+      final item = tracks[i];
+      final artistsList = item['artists'] is List ? item['artists'] as List : [];
+      final album = item['album'] is Map ? Map<String, dynamic>.from(item['album'] as Map) : <String, dynamic>{};
+      final images = album['images'] is List ? album['images'] as List : [];
+      final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
+      rows.add({
+        'user_id': _userId, 'item_type': 'track', 'spotify_item_id': item['id'].toString(),
+        'name': (item['name'] ?? '').toString(),
+        'artist_names': artistsList.map((a) => (a as Map)['name'].toString()).join(', '),
+        'spotify_url': urls['spotify']?.toString(),
+        'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
+        'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    for (var i = 0; i < artists.length; i++) {
+      final item = artists[i];
+      final images = item['images'] is List ? item['images'] as List : [];
+      final urls = item['external_urls'] is Map ? Map<String, dynamic>.from(item['external_urls'] as Map) : <String, dynamic>{};
+      rows.add({
+        'user_id': _userId, 'item_type': 'artist', 'spotify_item_id': item['id'].toString(),
+        'name': (item['name'] ?? '').toString(), 'artist_names': '',
+        'spotify_url': urls['spotify']?.toString(),
+        'image_url': images.isEmpty ? null : (images.first as Map)['url']?.toString(),
+        'position': i, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    }
+    final table = Supabase.instance.client.from('spotify_top_items');
+    await table.delete().eq('user_id', _userId);
+    if (rows.isNotEmpty) await table.insert(rows);
+  }
+
+  Future<List<Map<String, dynamic>>> _getSpotifyCollection(String accessToken, String kind) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.https('api.spotify.com', '/v1/me/top/$kind', {
+        'limit': '5', 'time_range': 'medium_term',
+      }));
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
+      final response = await request.close();
+      final body = await utf8.decoder.bind(response).join();
+      final decoded = jsonDecode(body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Spotify top $kind request failed (${response.statusCode}).');
+      }
+      final items = (decoded as Map)['items'];
+      return items is List ? items.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() : [];
+    } finally { client.close(force: true); }
+  }
+
   Future<void> _refreshSpotifyProfile() async {
     setState(() { busy = true; error = null; });
     try {
@@ -150,6 +213,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
         'avatar_url': images.isEmpty ? null : images.first['url']?.toString(),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
+      await _syncTopItems(await _validAccessToken());
       await _loadConnection();
     } catch (e) {
       if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
@@ -175,6 +239,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
         'state': state,
         'code_challenge_method': 'S256',
         'code_challenge': challenge,
+        'scope': 'user-top-read',
       });
       final callback = await FlutterWebAuth2.authenticate(
         url: authorizeUri.toString(),
@@ -199,6 +264,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
       });
       await _saveTokens(tokens);
       final profile = await _getSpotifyProfile(tokens['access_token'].toString());
+      await _syncTopItems(tokens['access_token'].toString());
       final accountId = (profile['account_id'] ?? profile['id'])?.toString();
       if (accountId == null || accountId.isEmpty) throw Exception('Spotify did not return a profile identifier.');
       final externalUrls = profile['external_urls'] is Map
@@ -271,7 +337,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
               SizedBox(height: 12),
               Text('Your Spotify. Your sound.', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               SizedBox(height: 6),
-              Text('Link your Spotify account to your BEELOVED profile.'),
+              Text('Link your Spotify account and show your top artists and tracks on BEELOVED.'),
             ]),
           ),
           const SizedBox(height: 18),
@@ -297,6 +363,36 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
               padding: EdgeInsets.only(top: 8),
               child: Text('Your Spotify profile is linked, but this device needs you to reconnect to refresh its secure sign-in.', style: TextStyle(color: Colors.orange)),
             ),
+          if (topItems.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            Text('Your top tracks', style: Theme.of(context).textTheme.titleLarge),
+            ...topItems.where((item) => item['item_type'] == 'track').map((item) => Card(child: ListTile(
+              leading: item['image_url'] == null ? const CircleAvatar(child: Icon(Icons.music_note)) : CircleAvatar(backgroundImage: NetworkImage(item['image_url'].toString())),
+              title: Text(item['name'].toString()),
+              subtitle: Text(item['artist_names'].toString()),
+              onTap: () {
+                final raw = item['spotify_url']?.toString();
+                final uri = raw == null ? null : Uri.tryParse(raw);
+                if (uri != null && uri.scheme == 'https' && uri.host == 'open.spotify.com') {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ))),
+            const SizedBox(height: 14),
+            Text('Your top artists', style: Theme.of(context).textTheme.titleLarge),
+            ...topItems.where((item) => item['item_type'] == 'artist').map((item) => Card(child: ListTile(
+              leading: item['image_url'] == null ? const CircleAvatar(child: Icon(Icons.person)) : CircleAvatar(backgroundImage: NetworkImage(item['image_url'].toString())),
+              title: Text(item['name'].toString()),
+              subtitle: const Text('Top artist'),
+              onTap: () {
+                final raw = item['spotify_url']?.toString();
+                final uri = raw == null ? null : Uri.tryParse(raw);
+                if (uri != null && uri.scheme == 'https' && uri.host == 'open.spotify.com') {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ))),
+          ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(error!, style: const TextStyle(color: Colors.red))),
           const SizedBox(height: 18),
           FilledButton.icon(
@@ -313,7 +409,7 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
           const SizedBox(height: 22),
           const Text('Privacy and permissions', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           const SizedBox(height: 8),
-          const Text('BEELOVED requests only basic Spotify sign-in to read your public profile. Your Spotify access and refresh tokens stay in encrypted device storage; BEELOVED stores only your Spotify profile name, public profile link and avatar URL, visible only to you. You can disconnect at any time. To revoke the app's authorization too, remove BEELOVED from your Spotify account's Apps page.'),
+          const Text('BEELOVED requests permission to read your public Spotify profile and top artists and tracks. Your Spotify access and refresh tokens stay in encrypted device storage. Your top picks and profile details are stored in BEELOVED and visible only to you. You can disconnect at any time. To revoke the app's authorization too, remove BEELOVED from your Spotify account's Apps page.'),
           const SizedBox(height: 12),
           const Text('Spotify access limitation: before public launch, the Spotify app owner must obtain Business access. Personal-tier apps are limited to the owner and up to five allowlisted users.', style: TextStyle(fontSize: 12, color: Colors.black54)),
         ],
