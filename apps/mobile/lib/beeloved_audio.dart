@@ -40,6 +40,9 @@ class BeelovedAudio {
     String artist = '',
   }) async {
     if (!supportsDirectAudio(url)) return false;
+    // Initialise Android's media session only when the user actually starts
+    // playback. App launch and sign-in never wait for the audio service.
+    await initialize();
     final uri = Uri.parse(url);
     await player.setAudioSource(
       AudioSource.uri(
