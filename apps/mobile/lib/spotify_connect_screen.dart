@@ -11,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 const spotifyClientId = String.fromEnvironment('SPOTIFY_CLIENT_ID');
 const spotifyCallbackScheme = 'com.beeloved.beeloved';
-const spotifyRedirectUri = '$spotifyCallbackScheme://spotify-callback';
+const spotifyRedirectUri = 'https://beeloved-hwi7.vercel.app/spotify/callback';
 
 class SpotifyConnectScreen extends StatefulWidget {
   const SpotifyConnectScreen({super.key});
@@ -130,6 +130,32 @@ class _SpotifyConnectScreenState extends State<SpotifyConnectScreen> {
       }
     }
     return accessToken;
+  }
+
+  Future<void> _refreshSpotifyProfile() async {
+    setState(() { busy = true; error = null; });
+    try {
+      final profile = await _getSpotifyProfile(await _validAccessToken());
+      final externalUrls = profile['external_urls'] is Map
+          ? Map<String, dynamic>.from(profile['external_urls'] as Map)
+          : <String, dynamic>{};
+      final images = profile['images'] is List
+          ? (profile['images'] as List).whereType<Map>().toList()
+          : <Map>[];
+      await Supabase.instance.client.from('spotify_connections').upsert({
+        'user_id': _userId,
+        'spotify_account_id': (profile['account_id'] ?? profile['id']).toString(),
+        'display_name': (profile['display_name'] ?? '').toString(),
+        'profile_url': externalUrls['spotify']?.toString(),
+        'avatar_url': images.isEmpty ? null : images.first['url']?.toString(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _loadConnection();
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> _connect() async {
