@@ -74,6 +74,71 @@ class _MusicScreenState extends State<MusicScreen> {
     }
   }
 
+  Widget _buildPlayerPanel(BuildContext context) {
+    final player = BeelovedAudio.instance.player;
+    return Card(
+      elevation: 1,
+      color: const Color(0xFFFFF0F5),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: StreamBuilder(
+          stream: player.sequenceStateStream,
+          builder: (context, sequenceSnapshot) {
+            final source = sequenceSnapshot.data?.currentSource;
+            final tag = source?.tag;
+            final title = tag is dynamic && tag != null ? (tag.title ?? 'Now playing').toString() : 'No song playing';
+            final artist = tag is dynamic && tag != null ? (tag.artist ?? '').toString() : '';
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.graphic_eq_rounded, color: Color(0xFF8B315B)),
+                  const SizedBox(width: 8),
+                  Text('MUSIC PLAYER', style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: const Color(0xFF8B315B), fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  const Spacer(),
+                  const Icon(Icons.headphones_rounded, color: Color(0xFF8B315B)),
+                ]),
+                const SizedBox(height: 12),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(artist.isEmpty ? (source == null ? 'Choose a song from one of your playlists.' : 'BEELOVED Vibes') : artist,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                StreamBuilder(
+                  stream: player.playerStateStream,
+                  builder: (context, stateSnapshot) {
+                    final playing = stateSnapshot.data?.playing == true;
+                    final canControl = source != null;
+                    return Row(children: [
+                      IconButton.filled(
+                        onPressed: canControl ? () {
+                          if (playing) { player.pause(); } else { player.play(); }
+                        } : null,
+                        icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                        tooltip: playing ? 'Pause' : 'Play',
+                      ),
+                      IconButton(
+                        onPressed: canControl ? player.stop : null,
+                        icon: const Icon(Icons.stop_rounded),
+                        tooltip: 'Stop',
+                      ),
+                      const Spacer(),
+                      Text(source == null ? 'READY' : (playing ? 'PLAYING' : 'PAUSED'),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF8B315B))),
+                    ]);
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> acceptInvitation(Map<String, dynamic> item) async {
     try {
       await Supabase.instance.client.from('playlist_members').update({
@@ -103,6 +168,8 @@ class _MusicScreenState extends State<MusicScreen> {
               Text('Share songs, build playlists and discover each other through music.', style: TextStyle(color: Colors.white70)),
             ]),
           ),
+          const SizedBox(height: 18),
+          _buildPlayerPanel(context),
           if (invitations.isNotEmpty) ...[
             const SizedBox(height: 22), Text('Playlist invitations', style: Theme.of(context).textTheme.titleLarge),
             ...invitations.map((item) {
