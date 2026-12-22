@@ -19,8 +19,7 @@ permissions = [
 for permission in permissions:
     if permission not in content:
         content = content.replace("    <application", permission + "\n    <application", 1)
-if 'com.ryanheise.audioservice.AudioService' not in content:
-    content = content.replace('</application>', '    <service
+service_xml = """    <service
         android:name="com.ryanheise.audioservice.AudioService"
         android:foregroundServiceType="mediaPlayback"
         android:exported="true">
@@ -34,7 +33,9 @@ if 'com.ryanheise.audioservice.AudioService' not in content:
         <intent-filter>
             <action android:name="android.intent.action.MEDIA_BUTTON" />
         </intent-filter>
-    </receiver>\n    </application>')
+    </receiver>"""
+if 'com.ryanheise.audioservice.AudioService' not in content:
+    content = content.replace('</application>', service_xml + '\\n    </application>')
 manifest.write_text(content)
 
 # Route Supabase email-confirmation links back into the Android app.
