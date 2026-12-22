@@ -12,10 +12,29 @@ permissions = [
     '    <uses-permission android:name="android.permission.INTERNET" />',
     '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
     '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+    '    <uses-permission android:name="android.permission.WAKE_LOCK" />',
+    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+    '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />',
 ]
 for permission in permissions:
     if permission not in content:
         content = content.replace("    <application", permission + "\n    <application", 1)
+if 'com.ryanheise.audioservice.AudioService' not in content:
+    content = content.replace('</application>', '    <service
+        android:name="com.ryanheise.audioservice.AudioService"
+        android:foregroundServiceType="mediaPlayback"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent-filter>
+    </service>
+    <receiver
+        android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.MEDIA_BUTTON" />
+        </intent-filter>
+    </receiver>\n    </application>')
 manifest.write_text(content)
 
 # Route Supabase email-confirmation links back into the Android app.
