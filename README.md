@@ -68,3 +68,12 @@ See [docs/ADMIN_SETUP.md](docs/ADMIN_SETUP.md) for owner provisioning and [backu
 ## Privacy and safety
 
 Exact GPS coordinates must remain private and must never be returned by discovery. Show only a coarse area or approximate distance. Location permission must be clearly explained and should be requested only when location-based discovery is used. Layer email/phone verification, age assurance, reporting, blocking, moderation and abuse detection; no software can guarantee one account per human.
+
+
+## Spotify account connection
+
+BEELOVED Vibes can link a member's Spotify identity using Spotify Authorization Code with PKCE. The app requests no additional Spotify scopes for the basic public profile connection. Spotify access and refresh tokens are stored only in Android secure storage on that device; the Supabase table stores only the Spotify account identifier, display name, public profile URL and avatar URL. Disconnecting removes the local tokens and the member's connection row.
+
+Set the public Spotify Client ID at build time with `--dart-define=SPOTIFY_CLIENT_ID=...`. Register this exact Spotify redirect URI in the Spotify Developer Dashboard: `com.beeloved.beeloved://spotify-callback`. Never put a Spotify Client Secret in the mobile app or repository.
+
+**Spotify access-tier limitation:** newly created Spotify apps are on the Personal tier and are restricted to the app owner plus up to five allowlisted users. A customer-facing BEELOVED rollout requires Spotify Business access and Spotify approval. Until that is granted, test only with the app owner and allowlisted accounts. This connection links Spotify identity only; it does not enable in-app playback or import listening history.
