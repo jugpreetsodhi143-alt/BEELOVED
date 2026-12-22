@@ -6,12 +6,15 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 import 'music_screen.dart';
+import 'beeloved_audio.dart';
+import 'persistent_music_bar.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BeelovedAudio.instance.initialize();
   final configured = supabaseUrl.startsWith('https://') && supabaseAnonKey.isNotEmpty;
   if (configured) {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
@@ -37,6 +40,10 @@ class BeeLovedApp extends StatelessWidget {
         fillColor: Colors.white,
       ),
     ),
+    builder: (context, child) => Column(children: [
+      Expanded(child: child ?? const SizedBox.shrink()),
+      const PersistentMusicBar(),
+    ]),
     home: backendConfigured ? const AuthGate() : const SetupScreen(),
   );
 }

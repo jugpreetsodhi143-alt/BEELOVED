@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'beeloved_audio.dart';
 
 class MusicScreen extends StatefulWidget {
   const MusicScreen({super.key});
@@ -308,7 +309,20 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             leading: CircleAvatar(child: Text((index + 1).toString())),
             title: Text((track['title'] ?? 'Untitled').toString()),
             subtitle: Text((track['artist'] ?? '').toString()),
-            onTap: () => openLink((track['external_url'] ?? '').toString()),
+            onTap: () async {
+              final url = (track['external_url'] ?? '').toString();
+              final started = await BeelovedAudio.instance.play(
+                url: url,
+                title: (track['title'] ?? 'BEELOVED track').toString(),
+                artist: (track['artist'] ?? '').toString(),
+              );
+              if (!started) {
+                await openLink(url);
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('This link opens in its authorised service. Background playback in BEELOVED requires a direct, licensed audio-stream URL.'),
+                ));
+              }
+            },
             trailing: PopupMenuButton<String>(
               onSelected: (v) { if (v == 'share') share(trackId: track['id'].toString()); if (v == 'remove') removeTrack(row['id'].toString()); },
               itemBuilder: (_) => [
