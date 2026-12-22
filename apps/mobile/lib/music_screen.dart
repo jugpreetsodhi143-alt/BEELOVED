@@ -251,6 +251,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   Future<void> share({String? trackId}) async {
     final client = Supabase.instance.client;
     final matches = await getMatches();
+    if (!mounted) return;
     if (matches.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A mutual match is needed to share music in chat.')));
       return;
