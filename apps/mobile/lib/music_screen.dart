@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'beeloved_audio.dart';
@@ -87,8 +88,8 @@ class _MusicScreenState extends State<MusicScreen> {
           builder: (context, sequenceSnapshot) {
             final source = sequenceSnapshot.data?.currentSource;
             final tag = source?.tag;
-            final title = tag is dynamic && tag != null ? (tag.title ?? 'Now playing').toString() : 'No song playing';
-            final artist = tag is dynamic && tag != null ? (tag.artist ?? '').toString() : '';
+            final title = tag is MediaItem ? tag.title : 'No song playing';
+            final artist = tag is MediaItem ? (tag.artist ?? '') : '';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
