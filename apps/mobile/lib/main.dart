@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 import 'music_screen.dart';
-import 'beeloved_audio.dart';
 import 'persistent_music_bar.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -15,20 +13,11 @@ const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Start the UI before optional media-service setup. A native audio-service
-  // failure must never leave Android stuck on Flutter's launch splash screen.
   final configured = supabaseUrl.startsWith('https://') && supabaseAnonKey.isNotEmpty;
   if (configured) {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
   }
   runApp(BeeLovedApp(backendConfigured: configured));
-  unawaited(
-    BeelovedAudio.instance.initialize()
-        .timeout(const Duration(seconds: 10))
-        .catchError((Object error, StackTrace stack) {
-      debugPrint('BEELOVED audio background setup failed: $error');
-    }),
-  );
 }
 
 class BeeLovedApp extends StatelessWidget {
