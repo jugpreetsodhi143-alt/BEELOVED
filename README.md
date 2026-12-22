@@ -35,6 +35,8 @@ Apply these migrations in order to a **new, separate BEELOVED Supabase project**
 2. `supabase/migrations/202612120002_matching_messaging_safety.sql`
 3. `supabase/migrations/202612120003_admin_and_private_storage.sql`
 4. `supabase/migrations/202612140001_music_vibes.sql`
+5. `supabase/migrations/202612220001_spotify_connections.sql`
+6. `supabase/migrations/202612220002_spotify_top_items.sql`
 
 Do not apply them to SOLIN GREEN. Then deploy the photo URL Edge Function with `supabase functions deploy profile-photo-url`.
 
@@ -68,3 +70,12 @@ See [docs/ADMIN_SETUP.md](docs/ADMIN_SETUP.md) for owner provisioning and [backu
 ## Privacy and safety
 
 Exact GPS coordinates must remain private and must never be returned by discovery. Show only a coarse area or approximate distance. Location permission must be clearly explained and should be requested only when location-based discovery is used. Layer email/phone verification, age assurance, reporting, blocking, moderation and abuse detection; no software can guarantee one account per human.
+
+
+## Spotify account connection
+
+BEELOVED Vibes can link a member's Spotify identity using Spotify Authorization Code with PKCE. The app requests no additional Spotify scopes for the basic public profile connection. Spotify access and refresh tokens are stored only in Android secure storage on that device; the Supabase tables store only the Spotify account identifier, display name, public profile URL, avatar URL, and the user's top five artists and tracks. Spotify profile metadata and listening preferences are private to the account owner. Disconnecting removes the local tokens and the member's connection row.
+
+Set the public Spotify Client ID at build time with `--dart-define=SPOTIFY_CLIENT_ID=...`. Register this exact HTTPS Spotify redirect URI in the Spotify Developer Dashboard: `https://beeloved-hwi7.vercel.app/spotify/callback`. The hosted callback forwards the returned code and state to the app's custom URI `com.beeloved.beeloved://spotify-callback`. Never put a Spotify Client Secret in the mobile app or repository.
+
+**Spotify access-tier limitation:** newly created Spotify apps are on the Personal tier and are restricted to the app owner plus up to five allowlisted users. A customer-facing BEELOVED rollout requires Spotify Business access and Spotify approval. Until that is granted, test only with the app owner and allowlisted accounts. This connection links Spotify identity only; it does not enable in-app playback or import listening history.

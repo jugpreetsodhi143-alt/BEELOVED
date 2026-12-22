@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:image_picker/image_picker.dart';
 import 'music_screen.dart';
+import 'spotify_connect_screen.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -481,6 +482,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> with Widg
         Text('About me', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Card(child: Padding(padding: const EdgeInsets.all(16), child: Text((p['bio'] ?? '').toString().isEmpty ? 'Add a little about yourself to help others get to know you.' : p['bio'].toString()))),
+        Card(child: ListTile(
+          leading: const Icon(Icons.music_note, color: Color(0xFF1DB954)),
+          title: const Text('Spotify connection'),
+          subtitle: const Text('Connect your Spotify account and show your music identity.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpotifyConnectScreen())),
+        )),
         Card(child: ListTile(leading: const Icon(Icons.person_outline), title: const Text('Gender'), subtitle: Text((p['gender'] ?? 'Not provided').toString().replaceAll('_', ' ')))),
         Card(child: ListTile(
           leading: const Icon(Icons.workspace_premium, color: Color(0xFF8B315B)),

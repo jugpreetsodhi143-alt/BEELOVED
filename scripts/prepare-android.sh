@@ -38,6 +38,24 @@ if 'android:host="login-callback"' not in content:
     content = content[:match.end()] + intent_filter + content[match.end():]
 manifest.write_text(content)
 
+# Spotify OAuth callback handled by flutter_web_auth_2.
+web_auth_activity = '''
+        <activity
+            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter android:label="flutter_web_auth_2">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.beeloved.beeloved" />
+            </intent-filter>
+        </activity>'''
+content = manifest.read_text()
+if 'com.linusu.flutter_web_auth_2.CallbackActivity' not in content:
+    content = content.replace('    </application>', web_auth_activity + '\n    </application>', 1)
+manifest.write_text(content)
+
 # The app and Flutter's Android plugin modules must all compile against
 # the same modern Android API level. Setting only the app module leaves
 # plugins such as geocoding_android at their default compileSdk 33.

@@ -37,6 +37,7 @@ jobs:
           flutter build apk --debug
           --dart-define=SUPABASE_URL=https://hfhhjxkhrubnkeezwmth.supabase.co
           --dart-define=SUPABASE_ANON_KEY=sb_publishable_YSSvcp6cWkffszyYH0d2xg_qnTd0rVT
+          --dart-define=SPOTIFY_CLIENT_ID=${{ secrets.SPOTIFY_CLIENT_ID }}
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
