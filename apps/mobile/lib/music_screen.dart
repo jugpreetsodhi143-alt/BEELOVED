@@ -312,16 +312,24 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             onTap: () async {
               final messenger = ScaffoldMessenger.of(context);
               final url = (track['external_url'] ?? '').toString();
-              final started = await BeelovedAudio.instance.play(
-                url: url,
-                title: (track['title'] ?? 'BEELOVED track').toString(),
-                artist: (track['artist'] ?? '').toString(),
-              );
-              if (!started) {
-                await openLink(url);
+              try {
+                final started = await BeelovedAudio.instance.play(
+                  url: url,
+                  title: (track['title'] ?? 'BEELOVED track').toString(),
+                  artist: (track['artist'] ?? '').toString(),
+                );
+                if (!started) {
+                  await openLink(url);
+                  if (mounted) {
+                    messenger.showSnackBar(const SnackBar(
+                      content: Text('This music service opens externally. BEELOVED plays authorised direct audio streams in the background.'),
+                    ));
+                  }
+                }
+              } catch (_) {
                 if (mounted) {
                   messenger.showSnackBar(const SnackBar(
-                    content: Text('This link opens in its authorised service. Background playback in BEELOVED requires a direct, licensed audio-stream URL.'),
+                    content: Text('Could not play this audio stream. Check the link or try another authorised audio URL.'),
                   ));
                 }
               }
