@@ -291,7 +291,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.playlist['name'].toString()), actions: [
       IconButton(onPressed: () => share(), icon: const Icon(Icons.share_outlined), tooltip: 'Share in chat'),
-      if (canEdit) IconButton(onPressed: invite, icon: const Icon(Icons.person_add_alt_1), tooltip: 'Invite a match'),
+      if (canEdit && widget.playlist['visibility'] != 'private') IconButton(onPressed: invite, icon: const Icon(Icons.person_add_alt_1), tooltip: 'Invite a match'),
       IconButton(onPressed: load, icon: const Icon(Icons.refresh)),
     ]),
     floatingActionButton: canEdit ? FloatingActionButton.extended(onPressed: addTrack, icon: const Icon(Icons.add), label: const Text('Add song')) : null,
